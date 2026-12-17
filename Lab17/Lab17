@@ -1,0 +1,835 @@
+﻿using System;
+using System.Globalization;
+using System.IO;
+
+class lab17
+    const int MaxUsers = 20;
+    const int MaxHalls = 10;
+    const int MaxSessions = 50;
+
+    const int MinDuration = 15;     // хв
+    const int MaxDuration = 480;    // хв
+    const double MinPrice = 100.0;  // грн
+    const double MaxPrice = 50000.0;
+
+    const string DataFilePath = "photostudio_data.txt";
+    const string CsvExportPath = "photostudio_export.csv";
+
+    static void Main()
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        Console.InputEncoding = System.Text.Encoding.UTF8;
+
+        // 1. логін / пароль
+        string[] logins = new string[MaxUsers];
+        string[] passwords = new string[MaxUsers];
+        int userCount = 0;
+
+        // 2. базова ставка/год
+        string[] hallCodes = new string[MaxHalls];
+        string[] hallNames = new string[MaxHalls];
+        double[] hallRates = new double[MaxHalls];
+        int hallCount = 0;
+
+        // 3. паралельні масиви
+        int[] sessionIds = new int[MaxSessions];
+        string[] clientNames = new string[MaxSessions];
+        string[] sessionHallCodes = new string[MaxSessions];
+        string[] sessionDates = new string[MaxSessions]; // формат dd.MM.yyyy
+        int[] durationsMin = new int[MaxSessions];
+        double[] costs = new double[MaxSessions];
+        int sessionCount = 0;
+        int nextSessionId = 1;
+
+        LoadFromFile(
+            logins, passwords, ref userCount,
+            hallCodes, hallNames, hallRates, ref hallCount,
+            sessionIds, clientNames, sessionHallCodes, sessionDates, durationsMin, costs, ref sessionCount, ref nextSessionId
+        );
+
+        bool authenticated = false;
+        string currentUser = "";
+
+        while (!authenticated)
+        {
+            Console.WriteLine("\nфотостудія:");
+            Console.WriteLine("1. вхід");
+            Console.WriteLine("2. реєстрація");
+            Console.WriteLine("0. вихід");
+            Console.Write("ваш вибір: ");
+            string authChoice = Console.ReadLine() ?? "";
+
+            if (authChoice == "1")
+            {
+                authenticated = LoginUser(logins, passwords, userCount, out currentUser);
+            }
+            else if (authChoice == "2")
+            {
+                RegisterUser(logins, passwords, ref userCount);
+            }
+            else if (authChoice == "0")
+            {
+                return;
+            }
+            else
+            {
+                Console.WriteLine("невірний пункт меню.");
+            }
+        }
+
+        Console.WriteLine($"\nвітаємо у фотостудії, {currentUser}!");
+
+        bool running = true;
+        while (running)
+        {
+            Console.WriteLine("\nголовне меню фотостудії:");
+            Console.WriteLine("1. додати фотозал (довідник)");
+            Console.WriteLine("2. переглянути фотозали");
+            Console.WriteLine("3. додати зйомку");
+            Console.WriteLine("4. показати всі зйомки");
+            Console.WriteLine("5. пошук зйомок (за клієнтом або діапазоном вартості)");
+            Console.WriteLine("6. змінити зйомку");
+            Console.WriteLine("7. видалити зйомку");
+            Console.WriteLine("8. зведена таблиця та статистика");
+            Console.WriteLine("9. зберегти у файл");
+            Console.WriteLine("10. експортувати у csv");
+            Console.WriteLine("0. вихід");
+            Console.Write("оберіть дію: ");
+            string choice = Console.ReadLine() ?? "";
+
+            switch (choice)
+            {
+                case "1":
+                    AddHall(hallCodes, hallNames, hallRates, ref hallCount);
+                    break;
+                case "2":
+                    PrintHalls(hallCodes, hallNames, hallRates, hallCount);
+                    break;
+                case "3":
+                    AddSession(
+                        hallCodes, hallNames, hallCount,
+                        sessionIds, clientNames, sessionHallCodes, sessionDates, durationsMin, costs,
+                        ref sessionCount, ref nextSessionId
+                    );
+                    break;
+                case "4":
+                    PrintSessions(sessionIds, clientNames, sessionHallCodes, sessionDates, durationsMin, costs, sessionCount);
+                    break;
+                case "5":
+                    SearchSessions(sessionIds, clientNames, sessionHallCodes, sessionDates, durationsMin, costs, sessionCount);
+                    break;
+                case "6":
+                    EditSession(
+                        hallCodes, hallCount,
+                        sessionIds, clientNames, sessionHallCodes, sessionDates, durationsMin, costs, sessionCount
+                    );
+                    break;
+                case "7":
+                    DeleteSession(sessionIds, clientNames, sessionHallCodes, sessionDates, durationsMin, costs, ref sessionCount);
+                    break;
+                case "8":
+                    PrintSummaryTable(hallCodes, hallNames, hallCount, sessionHallCodes, durationsMin, costs, sessionCount);
+                    break;
+                case "9":
+                    SaveToFile(
+                        logins, passwords, userCount,
+                        hallCodes, hallNames, hallRates, hallCount,
+                        sessionIds, clientNames, sessionHallCodes, sessionDates, durationsMin, costs, sessionCount, nextSessionId
+                    );
+                    break;
+                case "10":
+                    ExportToCsv(sessionIds, clientNames, sessionHallCodes, sessionDates, durationsMin, costs, sessionCount);
+                    break;
+                case "0":
+                    SaveToFile(
+                        logins, passwords, userCount,
+                        hallCodes, hallNames, hallRates, hallCount,
+                        sessionIds, clientNames, sessionHallCodes, sessionDates, durationsMin, costs, sessionCount, nextSessionId
+                    );
+                    running = false;
+                    break;
+                default:
+                    Console.WriteLine("невідомий пункт меню.");
+                    break;
+            }
+        }
+    }
+
+    static bool LoginUser(string[] logins, string[] passwords, int userCount, out string loggedUser)
+    {
+        loggedUser = "";
+        Console.Write("логін: ");
+        string login = (Console.ReadLine() ?? "").Trim();
+        Console.Write("пароль: ");
+        string pass = Console.ReadLine() ?? "";
+
+        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrEmpty(pass))
+        {
+            Console.WriteLine("логін і пароль не можуть бути порожніми.");
+            return false;
+        }
+
+        int idx = FindUserIndex(logins, userCount, login);
+        if (idx < 0)
+        {
+            Console.WriteLine("користувача з таким логіном не знайдено.");
+            return false;
+        }
+
+        if (passwords[idx] != pass)
+        {
+            Console.WriteLine("невірний пароль.");
+            return false;
+        }
+
+        loggedUser = logins[idx];
+        return true;
+    }
+
+    static void RegisterUser(string[] logins, string[] passwords, ref int userCount)
+    {
+        if (userCount >= MaxUsers)
+        {
+            Console.WriteLine("досягнуто ліміт користувачів.");
+            return;
+        }
+
+        Console.Write("новий логін: ");
+        string login = (Console.ReadLine() ?? "").Trim();
+        Console.Write("новий пароль: ");
+        string pass = Console.ReadLine() ?? "";
+
+        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrEmpty(pass))
+        {
+            Console.WriteLine("помилка: логін і пароль обов'язкові.");
+            return;
+        }
+
+        if (FindUserIndex(logins, userCount, login) >= 0)
+        {
+            Console.WriteLine("помилка: такий логін уже зайнятий (з урахуванням регістру).");
+            return;
+        }
+
+        logins[userCount] = login;
+        passwords[userCount] = pass;
+        userCount++;
+        Console.WriteLine("користувача зареєстровано.");
+    }
+
+    static int FindUserIndex(string[] logins, int userCount, string targetLogin)
+    {
+        string normalizedTarget = targetLogin.ToLowerInvariant();
+        for (int i = 0; i < userCount; i++)
+        {
+            if (logins[i] != null && logins[i].ToLowerInvariant() == normalizedTarget)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    static void AddHall(string[] codes, string[] names, double[] rates, ref int hallCount)
+    {
+        if (hallCount >= MaxHalls)
+        {
+            Console.WriteLine("довідник залів заповнений.");
+            return;
+        }
+
+        Console.Write("код залу (наприклад, h1): ");
+        string code = (Console.ReadLine() ?? "").Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            Console.WriteLine("код залу не може бути порожнім.");
+            return;
+        }
+
+        if (FindHallIndex(codes, hallCount, code) >= 0)
+        {
+            Console.WriteLine("зал із таким кодом уже існує.");
+            return;
+        }
+
+        Console.Write("назва залу: ");
+        string name = (Console.ReadLine() ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            Console.WriteLine("назва залу не може бути порожньою.");
+            return;
+        }
+
+        double rate = ReadDoubleInRange("базова вартість (100..50000 грн): ", MinPrice, MaxPrice);
+
+        codes[hallCount] = code;
+        names[hallCount] = name;
+        rates[hallCount] = rate;
+        hallCount++;
+        Console.WriteLine("фотозал додано до довідника.");
+    }
+
+    static void PrintHalls(string[] codes, string[] names, double[] rates, int hallCount)
+    {
+        if (hallCount == 0)
+        {
+            Console.WriteLine("довідник фотозалів порожній.");
+            return;
+        }
+
+        Console.WriteLine("\nфотозали:");
+        for (int i = 0; i < hallCount; i++)
+        {
+            Console.WriteLine($"{i + 1}. [{codes[i]}] {names[i]} — {rates[i].ToString("F2", CultureInfo.InvariantCulture)} грн");
+        }
+    }
+
+    static void AddSession(
+        string[] hallCodes, string[] hallNames, int hallCount,
+        int[] ids, string[] clients, string[] sHallCodes, string[] dates, int[] durations, double[] costs,
+        ref int count, ref int nextId)
+    {
+        if (count >= MaxSessions)
+        {
+            Console.WriteLine($"сховище зйомок заповнене (максимум {MaxSessions} записів). новий запис не додано.");
+            return;
+        }
+
+        if (hallCount == 0)
+        {
+            Console.WriteLine("спочатку додайте хоча б один фотозал у довідник (пункт 1).");
+            return;
+        }
+
+        Console.Write("ім'я клієнта: ");
+        string client = (Console.ReadLine() ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(client))
+        {
+            Console.WriteLine("ім'я клієнта не може бути порожнім.");
+            return;
+        }
+
+        PrintHalls(hallCodes, hallNames, new double[MaxHalls], hallCount);
+        Console.Write("код фотозалу: ");
+        string hCode = (Console.ReadLine() ?? "").Trim().ToUpperInvariant();
+        if (FindHallIndex(hallCodes, hallCount, hCode) < 0)
+        {
+            Console.WriteLine("фотозал із таким кодом відсутній у довіднику.");
+            return;
+        }
+
+        string dateStr = ReadValidDate("дата зйомки (дд.мм.рррр, наприклад 20.12.2026): ");
+        int duration = ReadIntInRange($"тривалість ({MinDuration}..{MaxDuration} хв): ", MinDuration, MaxDuration);
+        double cost = ReadDoubleInRange($"вартість ({MinPrice}..{MaxPrice} грн): ", MinPrice, MaxPrice);
+
+        ids[count] = nextId++;
+        clients[count] = client;
+        sHallCodes[count] = hCode;
+        dates[count] = dateStr;
+        durations[count] = duration;
+        costs[count] = cost;
+        count++;
+
+        Console.WriteLine($"зйомку додано. присвоєно номер id: {ids[count - 1]}.");
+    }
+
+    static void PrintSessions(int[] ids, string[] clients, string[] hallCodes, string[] dates, int[] durations, double[] costs, int count)
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("список зйомок порожній.");
+            return;
+        }
+
+        Console.WriteLine("\nсписок зйомок:");
+        Console.WriteLine("id  | клієнт               | зал | дата       | трив. | вартість");
+        for (int i = 0; i < count; i++)
+        {
+            Console.WriteLine(
+                $"{ids[i],-3} | {Truncate(clients[i], 20),-20} | {hallCodes[i],-3} | {dates[i],-10} | {durations[i],3} хв | {costs[i].ToString("F2", CultureInfo.InvariantCulture),8}"
+            );
+        }
+    }
+
+    static void SearchSessions(int[] ids, string[] clients, string[] hallCodes, string[] dates, int[] durations, double[] costs, int count)
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("сховище порожнє — пошук неможливий.");
+            return;
+        }
+
+        Console.WriteLine("1. пошук за фрагментом імені клієнта");
+        Console.WriteLine("2. пошук за діапазоном вартості");
+        Console.Write("оберіть тип пошуку: ");
+        string mode = Console.ReadLine() ?? "";
+
+        if (mode == "1")
+        {
+            Console.Write("введіть підрядок імені клієнта: ");
+            string query = (Console.ReadLine() ?? "").Trim();
+            if (string.IsNullOrEmpty(query))
+            {
+                Console.WriteLine("порожній пошуковий запит.");
+                return;
+            }
+
+            string qLower = query.ToLowerInvariant();
+            bool foundAny = false;
+            for (int i = 0; i < count; i++)
+            {
+                if (clients[i].ToLowerInvariant().Contains(qLower))
+                {
+                    Console.WriteLine($"id={ids[i]} | {clients[i]} | зал={hallCodes[i]} | {dates[i]} | {durations[i]} хв | {costs[i].ToString("F2", CultureInfo.InvariantCulture)} грн");
+                    foundAny = true;
+                }
+            }
+            if (!foundAny) Console.WriteLine("збігів не знайдено.");
+        }
+        else if (mode == "2")
+        {
+            double minVal = ReadDoubleInRange("нижня межа вартості: ", 0, MaxPrice);
+            double maxVal = ReadDoubleInRange("верхня межа вартості: ", 0, MaxPrice);
+            if (minVal > maxVal)
+            {
+                Console.WriteLine("помилка: нижня межа не може бути більшою за верхню.");
+                return;
+            }
+
+            bool foundAny = false;
+            for (int i = 0; i < count; i++)
+            {
+                if (costs[i] >= minVal && costs[i] <= maxVal)
+                {
+                    Console.WriteLine($"id={ids[i]} | {clients[i]} | зал={hallCodes[i]} | {dates[i]} | {durations[i]} хв | {costs[i].ToString("F2", CultureInfo.InvariantCulture)} грн");
+                    foundAny = true;
+                }
+            }
+            if (!foundAny) Console.WriteLine("у заданому діапазоні записів немає.");
+        }
+        else
+        {
+            Console.WriteLine("невірний тип пошуку.");
+        }
+    }
+
+    static void EditSession(
+        string[] hallCodes, int hallCount,
+        int[] ids, string[] clients, string[] sHallCodes, string[] dates, int[] durations, double[] costs, int count)
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("немає записів для зміни.");
+            return;
+        }
+
+        Console.Write("введіть id зйомки для зміни: ");
+        if (!int.TryParse(Console.ReadLine(), out int targetId))
+        {
+            Console.WriteLine("некоректний формат id.");
+            return;
+        }
+
+        int idx = FindSessionIndexById(ids, count, targetId);
+        if (idx < 0)
+        {
+            Console.WriteLine($"запис з id={targetId} не знайдено.");
+            return;
+        }
+
+        Console.Write($"нове ім'я клієнта [{clients[idx]}] (enter — залишити): ");
+        string newClient = (Console.ReadLine() ?? "").Trim();
+        if (!string.IsNullOrEmpty(newClient))
+        {
+            clients[idx] = newClient;
+        }
+
+        Console.Write($"новий код залу [{sHallCodes[idx]}] (enter — залишити): ");
+        string newHall = (Console.ReadLine() ?? "").Trim().ToUpperInvariant();
+        if (!string.IsNullOrEmpty(newHall))
+        {
+            if (FindHallIndex(hallCodes, hallCount, newHall) >= 0)
+            {
+                sHallCodes[idx] = newHall;
+            }
+            else
+            {
+                Console.WriteLine("код залу не знайдено в довіднику — залишено попередній.");
+            }
+        }
+
+        Console.Write($"нова дата [{dates[idx]}] (enter — залишити): ");
+        string newDate = (Console.ReadLine() ?? "").Trim();
+        if (!string.IsNullOrEmpty(newDate))
+        {
+            if (DateTime.TryParseExact(newDate, "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            {
+                dates[idx] = newDate;
+            }
+            else
+            {
+                Console.WriteLine("некоректна дата — залишено попередню.");
+            }
+        }
+
+        Console.Write($"нова тривалість [{durations[idx]}] (enter — залишити): ");
+        string newDurStr = (Console.ReadLine() ?? "").Trim();
+        if (!string.IsNullOrEmpty(newDurStr))
+        {
+            if (int.TryParse(newDurStr, out int newDur) && newDur >= MinDuration && newDur <= MaxDuration)
+            {
+                durations[idx] = newDur;
+            }
+            else
+            {
+                Console.WriteLine("тривалість поза межами — залишено попереднє значення.");
+            }
+        }
+
+        Console.Write($"нова вартість [{costs[idx].ToString("F2", CultureInfo.InvariantCulture)}] (enter — залишити): ");
+        string newCostStr = (Console.ReadLine() ?? "").Trim().Replace(',', '.');
+        if (!string.IsNullOrEmpty(newCostStr))
+        {
+            if (double.TryParse(newCostStr, NumberStyles.Any, CultureInfo.InvariantCulture, out double newCost)
+                && newCost >= MinPrice && newCost <= MaxPrice)
+            {
+                costs[idx] = newCost;
+            }
+            else
+            {
+                Console.WriteLine("вартість поза межами — залишено попереднє значення.");
+            }
+        }
+
+        Console.WriteLine("запис оновлено.");
+    }
+
+    static void DeleteSession(int[] ids, string[] clients, string[] hallCodes, string[] dates, int[] durations, double[] costs, ref int count)
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("сховище порожнє — видаляти нічого.");
+            return;
+        }
+
+        Console.Write("введіть id зйомки для видалення: ");
+        if (!int.TryParse(Console.ReadLine(), out int targetId))
+        {
+            Console.WriteLine("некоректний id.");
+            return;
+        }
+
+        int idx = FindSessionIndexById(ids, count, targetId);
+        if (idx < 0)
+        {
+            Console.WriteLine($"запис з id={targetId} не знайдено.");
+            return;
+        }
+
+        Console.Write($"підтвердити видалення запису id={ids[idx]} ({clients[idx]})? (y/n): ");
+        string confirm = (Console.ReadLine() ?? "").Trim().ToLowerInvariant();
+        if (confirm != "y" && confirm != "так")
+        {
+            Console.WriteLine("видалення скасовано.");
+            return;
+        }
+
+        for (int i = idx; i < count - 1; i++)
+        {
+            ids[i] = ids[i + 1];
+            clients[i] = clients[i + 1];
+            hallCodes[i] = hallCodes[i + 1];
+            dates[i] = dates[i + 1];
+            durations[i] = durations[i + 1];
+            costs[i] = costs[i + 1];
+        }
+
+        count--;
+        ids[count] = 0;
+        clients[count] = null;
+        hallCodes[count] = null;
+        dates[count] = null;
+        durations[count] = 0;
+        costs[count] = 0.0;
+
+        Console.WriteLine("запис видалено.");
+    }
+
+    static void PrintSummaryTable(
+        string[] hallCodes, string[] hallNames, int hallCount,
+        string[] sHallCodes, int[] durations, double[] costs, int count)
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("записів немає — зведена таблиця порожня (середнє = 0.00 грн).");
+            return;
+        }
+
+        double totalRevenue = AverageOrSumCost(costs, count, isAverage: false);
+        double avgCost = AverageOrSumCost(costs, count, isAverage: true);
+
+        Console.WriteLine("\nзведена таблиця:");
+        Console.WriteLine("зал | назва                | зйомок | хвилин | сума (грн)");
+
+        for (int h = 0; h < hallCount; h++)
+        {
+            int hallSessions = 0;
+            int hallMinutes = 0;
+            double hallSum = 0.0;
+
+            for (int s = 0; s < count; s++)
+            {
+                if (sHallCodes[s] == hallCodes[h])
+                {
+                    hallSessions++;
+                    hallMinutes += durations[s];
+                    hallSum += costs[s];
+                }
+            }
+
+            Console.WriteLine(
+                $"{hallCodes[h],-3} | {Truncate(hallNames[h], 20),-20} | {hallSessions,6} | {hallMinutes,6} | {hallSum.ToString("F2", CultureInfo.InvariantCulture),10}"
+            );
+        }
+
+        Console.WriteLine($"усього зйомок: {count}");
+        Console.WriteLine($"загальний виторг: {totalRevenue.ToString("F2", CultureInfo.InvariantCulture)} грн");
+        Console.WriteLine($"середня вартість зйомки: {avgCost.ToString("F2", CultureInfo.InvariantCulture)} грн");
+    }
+
+    static double AverageOrSumCost(double[] costs, int count, bool isAverage)
+    {
+        if (count == 0) return 0.0;
+
+        double sum = 0.0;
+        for (int i = 0; i < count; i++)
+        {
+            sum += costs[i];
+        }
+
+        return isAverage ? (sum / count) : sum;
+    }
+
+    static void SaveToFile(
+        string[] logins, string[] passwords, int userCount,
+        string[] hallCodes, string[] hallNames, double[] hallRates, int hallCount,
+        int[] ids, string[] clients, string[] sHallCodes, string[] dates, int[] durations, double[] costs, int count, int nextId)
+    {
+        try
+        {
+            using (StreamWriter sw = new StreamWriter(DataFilePath, false))
+            {
+                sw.WriteLine("USERS|" + userCount);
+                for (int i = 0; i < userCount; i++)
+                {
+                    sw.WriteLine($"{logins[i]}|{passwords[i]}");
+                }
+
+                sw.WriteLine("HALLS|" + hallCount);
+                for (int i = 0; i < hallCount; i++)
+                {
+                    sw.WriteLine($"{hallCodes[i]}|{hallNames[i]}|{hallRates[i].ToString(CultureInfo.InvariantCulture)}");
+                }
+
+                sw.WriteLine("SESSIONS|" + count + "|" + nextId);
+                for (int i = 0; i < count; i++)
+                {
+                    sw.WriteLine($"{ids[i]}|{clients[i]}|{sHallCodes[i]}|{dates[i]}|{durations[i]}|{costs[i].ToString(CultureInfo.InvariantCulture)}");
+                }
+            }
+            Console.WriteLine($"дані збережено у файл '{DataFilePath}'.");
+        }
+        catch (IOException ex)
+        {
+            Console.WriteLine($"помилка запису у файл (можливо, файл відкритий або заблокований): {ex.Message}");
+        }
+    }
+
+    static void LoadFromFile(
+        string[] logins, string[] passwords, ref int userCount,
+        string[] hallCodes, string[] hallNames, double[] hallRates, ref int hallCount,
+        int[] ids, string[] clients, string[] sHallCodes, string[] dates, int[] durations, double[] costs, ref int count, ref int nextId)
+    {
+        if (!File.Exists(DataFilePath))
+        {
+            Console.WriteLine("файл даних не знайдено — запуск із чистого аркуша.");
+            return;
+        }
+
+        try
+        {
+            string[] lines = File.ReadAllLines(DataFilePath);
+            if (lines.Length == 0)
+            {
+                Console.WriteLine("файл даних порожній.");
+                return;
+            }
+
+            string section = "";
+            int skippedSessions = 0;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].Trim();
+                if (string.IsNullOrEmpty(line)) continue;
+
+                if (line.StartsWith("USERS|"))
+                {
+                    section = "USERS";
+                    continue;
+                }
+                if (line.StartsWith("HALLS|"))
+                {
+                    section = "HALLS";
+                    continue;
+                }
+                if (line.StartsWith("SESSIONS|"))
+                {
+                    section = "SESSIONS";
+                    string[] hdr = line.Split('|');
+                    if (hdr.Length >= 3 && int.TryParse(hdr[2], out int parsedNextId) && parsedNextId > 0)
+                    {
+                        nextId = parsedNextId;
+                    }
+                    continue;
+                }
+
+                string[] parts = line.Split('|');
+                if (section == "USERS" && parts.Length == 2 && userCount < MaxUsers)
+                {
+                    logins[userCount] = parts[0];
+                    passwords[userCount] = parts[1];
+                    userCount++;
+                }
+                else if (section == "HALLS" && parts.Length == 3 && hallCount < MaxHalls
+                    && double.TryParse(parts[2], NumberStyles.Any, CultureInfo.InvariantCulture, out double r))
+                {
+                    hallCodes[hallCount] = parts[0];
+                    hallNames[hallCount] = parts[1];
+                    hallRates[hallCount] = r;
+                    hallCount++;
+                }
+                else if (section == "SESSIONS" && parts.Length == 6
+                    && int.TryParse(parts[0], out int sid)
+                    && int.TryParse(parts[4], out int dur)
+                    && double.TryParse(parts[5], NumberStyles.Any, CultureInfo.InvariantCulture, out double c))
+                {
+                    if (count < MaxSessions)
+                    {
+                        ids[count] = sid;
+                        clients[count] = parts[1];
+                        sHallCodes[count] = parts[2];
+                        dates[count] = parts[3];
+                        durations[count] = dur;
+                        costs[count] = c;
+                        if (sid >= nextId) nextId = sid + 1;
+                        count++;
+                    }
+                    else
+                    {
+                        skippedSessions++;
+                    }
+                }
+            }
+
+            Console.WriteLine($"завантажено: користувачів={userCount}, залів={hallCount}, зйомок={count}.");
+            if (skippedSessions > 0)
+            {
+                Console.WriteLine($"увага: пропущено {skippedSessions} записів зйомок через обмеження місткості сховища ({MaxSessions}).");
+            }
+        }
+        catch (IOException ex)
+        {
+            Console.WriteLine($"помилка читання файлу даних: {ex.Message}");
+        }
+    }
+
+    static void ExportToCsv(int[] ids, string[] clients, string[] hallCodes, string[] dates, int[] durations, double[] costs, int count)
+    {
+        try
+        {
+            using (StreamWriter sw = new StreamWriter(CsvExportPath, false, new System.Text.UTF8Encoding(true)))
+            {
+                sw.WriteLine("Id;Client;HallCode;Date;DurationMin;CostUah");
+                for (int i = 0; i < count; i++)
+                {
+                    string safeClient = "\"" + clients[i].Replace("\"", "\"\"") + "\"";
+                    sw.WriteLine($"{ids[i]};{safeClient};{hallCodes[i]};{dates[i]};{durations[i]};{costs[i].ToString("F2", CultureInfo.InvariantCulture)}");
+                }
+            }
+            Console.WriteLine($"експортовано у csv: '{CsvExportPath}' (роздільник ';', utf-8 з bom для коректного відкриття в excel).");
+        }
+        catch (IOException ex)
+        {
+            Console.WriteLine($"помилка експорту у csv (можливо, файл відкритий у excel): {ex.Message}");
+        }
+    }
+
+    static int FindHallIndex(string[] codes, int hallCount, string targetCode)
+    {
+        for (int i = 0; i < hallCount; i++)
+        {
+            if (codes[i] == targetCode) return i;
+        }
+        return -1;
+    }
+
+    static int FindSessionIndexById(int[] ids, int count, int targetId)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if (ids[i] == targetId) return i;
+        }
+        return -1;
+    }
+
+    static int ReadIntInRange(string prompt, int min, int max)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            string input = (Console.ReadLine() ?? "").Trim();
+            if (int.TryParse(input, out int val) && val >= min && val <= max)
+            {
+                return val;
+            }
+            Console.WriteLine($"введіть ціле число в межах від {min} до {max}.");
+        }
+    }
+
+    static double ReadDoubleInRange(string prompt, double min, double max)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            string input = (Console.ReadLine() ?? "").Trim().Replace(',', '.');
+            if (double.TryParse(input, NumberStyles.Any, CultureInfo.InvariantCulture, out double val)
+                && !double.IsNaN(val) && !double.IsInfinity(val)
+                && val >= min && val <= max)
+            {
+                return val;
+            }
+            Console.WriteLine($"введіть коректне число в межах від {min} до {max}.");
+        }
+    }
+
+    static string ReadValidDate(string prompt)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            string input = (Console.ReadLine() ?? "").Trim();
+            if (DateTime.TryParseExact(input, "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            {
+                return input;
+            }
+            Console.WriteLine("невірна дата. використовуйте формат дд.мм.рррр (наприклад, 25.12.2026).");
+        }
+    }
+
+    static string Truncate(string s, int maxLen)
+    {
+        if (string.IsNullOrEmpty(s) || s.Length <= maxLen) return s ?? "";
+        return s.Substring(0, maxLen - 1) + "…";
+    }
+}
