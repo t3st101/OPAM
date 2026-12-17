@@ -1,0 +1,189 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Text;
+
+namespace Pract10
+{
+    internal class Program
+    {
+        static void Main(string[] args)
+        {
+            Console.OutputEncoding = Encoding.UTF8;
+            Console.InputEncoding = Encoding.UTF8;
+
+            string baseDir = AppContext.BaseDirectory;
+            string studioFile = Path.Combine(baseDir, "photostudio_orders.txt");
+
+            RunNestedLoopTracing();
+            RunPhotoStudioExceptionsCheck(studioFile);
+            PrintPhotoStudioErrorJournal();
+        }
+
+        static void RunNestedLoopTracing()
+        {
+            int[] scores = { 7, 9, 7, 5, 9, 7 };
+
+            int expectedPairs = 0;
+            for (int i = 0; i < scores.Length; i++)
+            {
+                for (int j = i + 1; j < scores.Length; j++)
+                {
+                    if (scores[i] == scores[j])
+                    {
+                        expectedPairs++;
+                    }
+                }
+            }
+
+            Console.WriteLine("завдання 1: трасування вкладеного циклу");
+            Console.WriteLine($"{"i",2} | {"scores[i]",9} | {"спрацювань",10} | {"pairs після",11}");
+            Console.WriteLine(new string('-', 42));
+
+            int tracedPairs = 0;
+            for (int i = 0; i < scores.Length; i++)
+            {
+                int matchesInStep = 0;
+                for (int j = i + 1; j < scores.Length; j++)
+                {
+                    if (scores[i] == scores[j])
+                    {
+                        tracedPairs++;
+                        matchesInStep++;
+                    }
+                }
+                Console.WriteLine($"{i,2} | {scores[i],9} | {matchesInStep,10} | {tracedPairs,11}");
+            }
+
+            Console.WriteLine($"правильна кількість пар (унікальні пари i < j): {expectedPairs}");
+            Console.WriteLine();
+        }
+
+        static void RunPhotoStudioExceptionsCheck(string filePath)
+        {
+            Console.WriteLine("завдання 2: винятки для теми 25 фотостудія");
+
+            string archiveDir = Path.Combine(AppContext.BaseDirectory, "studio_archive");
+            if (!Directory.Exists(archiveDir))
+            {
+                Directory.CreateDirectory(archiveDir);
+            }
+
+            if (!File.Exists(filePath))
+            {
+                string[] initialLines =
+                {
+                    "101;іваненко;петренко;2026-12-10;2;1500.00;1;true",
+                    "102;коваленко;мельник;2026-12-11;3;2400.50;2;false",
+                    "103;бондар;петренко;2026-12-12;1;900.00;1;true"
+                };
+                File.WriteAllLines(filePath, initialLines, Encoding.UTF8);
+            }
+
+            const int capacity = 100;
+            int[] orderNumbers = new int[capacity];
+            string[] clients = new string[capacity];
+            string[] photographers = new string[capacity];
+            DateTime[] shootDates = new DateTime[capacity];
+            int[] durationsHours = new int[capacity];
+            double[] costs = new double[capacity];
+            int[] shootTypeCodes = new int[capacity];
+            bool[] isPaid = new bool[capacity];
+            int count = 0;
+
+            string[] lines = File.ReadAllLines(filePath, Encoding.UTF8);
+            for (int i = 0; i < lines.Length && count < capacity; i++)
+            {
+                string line = lines[i].Trim();
+                if (line.Length == 0) continue;
+
+                string[] parts = line.Split(';');
+                if (parts.Length != 8) continue;
+
+                if (!int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int num))
+                {
+                    Console.WriteLine($"пропущено рядок {i + 1}: некоректний номер замовлення '{parts[0]}'");
+                    continue;
+                }
+
+                if (!DateTime.TryParseExact(parts[3].Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dt))
+                {
+                    Console.WriteLine($"пропущено рядок {i + 1}: некоректна дата зйомки '{parts[3]}'");
+                    continue;
+                }
+
+                if (!int.TryParse(parts[4].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int hours) || hours <= 0)
+                {
+                    Console.WriteLine($"пропущено рядок {i + 1}: некоректна тривалість '{parts[4]}'");
+                    continue;
+                }
+
+                string costRaw = parts[5].Trim().Replace(" ", "").Replace(',', '.');
+                if (!double.TryParse(costRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out double cost) || cost < 0)
+                {
+                    Console.WriteLine($"пропущено рядок {i + 1}: некоректна вартість '{parts[5]}'");
+                    continue;
+                }
+
+                int.TryParse(parts[6].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int typeCode);
+                bool.TryParse(parts[7].Trim(), out bool paid);
+
+                orderNumbers[count] = num;
+                clients[count] = parts[1].Trim();
+                photographers[count] = parts[2].Trim();
+                shootDates[count] = dt;
+                durationsHours[count] = hours;
+                costs[count] = cost;
+                shootTypeCodes[count] = typeCode;
+                isPaid[count] = paid;
+                count++;
+            }
+
+            int indexToCheck = 0;
+            if (count > 0 && indexToCheck >= 0 && indexToCheck < count)
+            {
+                Console.WriteLine($"замовлення №{orderNumbers[indexToCheck]}, клієнт: {clients[indexToCheck]}, вартість: {costs[indexToCheck]:F2}");
+            }
+
+            if (count > 0)
+            {
+                double sumCost = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    sumCost += costs[i];
+                }
+                double avgCost = sumCost / count;
+                Console.WriteLine($"середня вартість зйомки: {avgCost:F2}");
+            }
+            else
+            {
+                Console.WriteLine("немає замовлень для розрахунку середньої вартості.");
+            }
+
+            string[] backdrops = { "біла циклорама", null, "текстурний лофт" };
+            string searchBackdrop = "циклорама";
+            bool foundBackdrop = false;
+            for (int i = 0; i < backdrops.Length; i++)
+            {
+                if (backdrops[i] != null && backdrops[i].ToLowerInvariant().Contains(searchBackdrop))
+                {
+                    foundBackdrop = true;
+                    break;
+                }
+            }
+            Console.WriteLine(foundBackdrop ? "фон знайдено." : "фон не знайдено.");
+            Console.WriteLine();
+        }
+
+        static void PrintPhotoStudioErrorJournal()
+        {
+            Console.WriteLine("завдання 3: журнал помилок проєкту фотостудія");
+            Console.WriteLine("1. прояв: падіння при введенні '1500,50' у вартість зйомки | рід: часу виконання | спосіб: стек викликів і TryParse | причина: крапка як десятковий роздільник у InvariantCulture | час: 10 хв | наступного разу: замінювати кому на крапку перед парсингом");
+            Console.WriteLine("2. прояв: виліт при введенні літер у пункті меню фотостудії | рід: часу виконання | спосіб: перечитування коду | причина: зчитування вибору через int.Parse замість string | час: 5 хв | наступного разу: читати пункт меню як рядок і обробляти в default");
+            Console.WriteLine("3. прояв: зникав останній крок при табулюванні вартості за тривалістю | рід: логічна | спосіб: таблиця трасування | причина: неточність представлення дробового числа без запасу 1e-9 | час: 15 хв | наступного разу: додавати 1e-9 до верхньої межі циклу");
+            Console.WriteLine("4. прояв: після видалення замовлення в таблиці з'являвся дубль | рід: логічна | спосіб: вікно локальних змінних | причина: зсув елементів масивів без зменшення лічильника записів | час: 15 хв | наступного разу: перевіряти count і межі масивів після зсуву");
+            Console.WriteLine("5. прояв: при завантаженні файлу порожній рядок у кінці рахувався як запис | рід: логічна | спосіб: діагностичне виведення | причина: відсутність перевірки на порожній рядок перед Split | час: 10 хв | наступного разу: відкидати порожні рядки на початку циклу читання");
+            Console.WriteLine("висновок: найбільше часу забрали логічні помилки у циклах та індексах масивів; перед захистом перевірю всі межі масивів, умови циклів і обробку порожніх або зіпсованих рядків.");
+        }
+    }
+}
