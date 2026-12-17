@@ -1,0 +1,354 @@
+﻿using System;
+
+public class Program
+{
+    const int CatCapacity = 20;
+    static int[] catIds = new int[CatCapacity];
+    static string[] catNames = new string[CatCapacity];
+    static bool[] catActive = new bool[CatCapacity];
+    static int catCount = 0;
+    static int nextCatId = 1;
+
+    const int SessionCapacity = 100;
+    static int[] sessionIds = new int[SessionCapacity];
+    static int[] sessionCategoryIds = new int[SessionCapacity];
+    static int[] sessionMonths = new int[SessionCapacity];
+    static int[] sessionPrices = new int[SessionCapacity];
+    static int sessionCount = 0;
+    static int nextSessionId = 1;
+
+    public static void Main()
+    {
+        try
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+        }
+        catch
+        {
+        }
+
+        SeedDemoData();
+
+        while (true)
+        {
+            Console.WriteLine("\nтема №25 фотостудія");
+            Console.WriteLine("1. додати категорію довідника");
+            Console.WriteLine("2. переглянути довідник категорій");
+            Console.WriteLine("3. увімкнути / вимкнути категорію");
+            Console.WriteLine("4. додати запис фотосесії");
+            Console.WriteLine("5. таблиця записів (з назвами категорій)");
+            Console.WriteLine("6. зведена таблиця (кількість записів)");
+            Console.WriteLine("7. зведена таблиця (сума вартості, грн)");
+            Console.WriteLine("0. вихід");
+            Console.Write("ваш вибір: ");
+
+            string rawChoice = Console.ReadLine() ?? "";
+            int choice;
+            if (!int.TryParse(rawChoice.Trim(), out choice))
+            {
+                Console.WriteLine("введіть коректний номер пункту.");
+                continue;
+            }
+
+            switch (choice)
+            {
+                case 1: AddCategory(); break;
+                case 2: ShowCategories(); break;
+                case 3: ToggleCategoryActive(); break;
+                case 4: AddSession(); break;
+                case 5: ShowSessionsTable(); break;
+                case 6: PrintSummaryGrid(false); break;
+                case 7: PrintSummaryGrid(true); break;
+                case 0: return;
+                default: Console.WriteLine("невідомий пункт меню."); break;
+            }
+        }
+    }
+
+    static void AddCategory()
+    {
+        if (catCount < 0 || catCount >= CatCapacity)
+        {
+            Console.WriteLine("довідник заповнений або некоректний лічильник.");
+            return;
+        }
+
+        Console.Write("назва категорії фотосесії: ");
+        string name = (Console.ReadLine() ?? "").Trim();
+        if (name.Length == 0)
+        {
+            Console.WriteLine("назва не може бути порожньою.");
+            return;
+        }
+
+        string candidateLower = name.ToLower();
+        for (int i = 0; i < catCount; i++)
+        {
+            if (catNames[i] != null && catNames[i].ToLower() == candidateLower)
+            {
+                Console.WriteLine("помилка: категорія з такою назвою вже існує.");
+                return;
+            }
+        }
+
+        catIds[catCount] = nextCatId++;
+        catNames[catCount] = name;
+        catActive[catCount] = true;
+        catCount++;
+
+        Console.WriteLine("категорію додано.");
+    }
+
+    static void ShowCategories()
+    {
+        if (catCount <= 0)
+        {
+            Console.WriteLine("довідник порожній.");
+            return;
+        }
+
+        Console.WriteLine("\nкод | назва категорії      | статус");
+        Console.WriteLine("----+----------------------+-----------");
+        for (int i = 0; i < catCount; i++)
+        {
+            string status = catActive[i] ? "активна" : "вимкнена";
+            string safeName = catNames[i] ?? "(без назви)";
+            Console.WriteLine("{0,3} | {1,-20} | {2}", catIds[i], safeName, status);
+        }
+    }
+
+    static void ToggleCategoryActive()
+    {
+        if (catCount <= 0)
+        {
+            Console.WriteLine("довідник порожній.");
+            return;
+        }
+
+        ShowCategories();
+        Console.Write("введіть код категорії для перемикання статусу: ");
+        string rawId = Console.ReadLine() ?? "";
+        int id;
+        if (!int.TryParse(rawId.Trim(), out id))
+        {
+            Console.WriteLine("некоректний код.");
+            return;
+        }
+
+        int idx = CategoryIndexById(id);
+        if (idx < 0 || idx >= catCount)
+        {
+            Console.WriteLine("категорію з таким кодом не знайдено.");
+            return;
+        }
+
+        catActive[idx] = !catActive[idx];
+        Console.WriteLine(catActive[idx]
+            ? "категорію «" + catNames[idx] + "» увімкнено."
+            : "категорію «" + catNames[idx] + "» вимкнено (старі записи збережуть назву).");
+    }
+
+    static void AddSession()
+    {
+        if (sessionCount < 0 || sessionCount >= SessionCapacity)
+        {
+            Console.WriteLine("сховище записів заповнене.");
+            return;
+        }
+
+        int activeCount = 0;
+        Console.WriteLine("\nдоступні активні категорії:");
+        for (int i = 0; i < catCount; i++)
+        {
+            if (catActive[i])
+            {
+                Console.WriteLine("  код {0} — {1}", catIds[i], catNames[i]);
+                activeCount++;
+            }
+        }
+
+        if (activeCount == 0)
+        {
+            Console.WriteLine("немає активних категорій. спочатку додайте або ввімкніть категорію.");
+            return;
+        }
+
+        Console.Write("оберіть код активної категорії: ");
+        string rawChosenId = Console.ReadLine() ?? "";
+        int chosenId;
+        if (!int.TryParse(rawChosenId.Trim(), out chosenId))
+        {
+            Console.WriteLine("некоректний формат коду.");
+            return;
+        }
+
+        int catIdx = CategoryIndexById(chosenId);
+        if (catIdx < 0 || catIdx >= catCount || !catActive[catIdx])
+        {
+            Console.WriteLine("помилка: обрано неіснуючий або вимкнений код категорії.");
+            return;
+        }
+
+        Console.Write("місяць зйомки (1..12): ");
+        string rawMonth = Console.ReadLine() ?? "";
+        int month;
+        if (!int.TryParse(rawMonth.Trim(), out month) || month < 1 || month > 12)
+        {
+            Console.WriteLine("місяць має бути в межах від 1 до 12.");
+            return;
+        }
+
+        Console.Write("вартість зйомки (ціле число, грн): ");
+        string rawPrice = Console.ReadLine() ?? "";
+        int price;
+        if (!int.TryParse(rawPrice.Trim(), out price) || price < 0)
+        {
+            Console.WriteLine("вартість має бути невід'ємним числом.");
+            return;
+        }
+
+        sessionIds[sessionCount] = nextSessionId++;
+        sessionCategoryIds[sessionCount] = chosenId;
+        sessionMonths[sessionCount] = month;
+        sessionPrices[sessionCount] = price;
+        sessionCount++;
+
+        Console.WriteLine("запис фотосесії додано.");
+    }
+
+    static void ShowSessionsTable()
+    {
+        if (sessionCount <= 0)
+        {
+            Console.WriteLine("записів фотосесій немає.");
+            return;
+        }
+
+        Console.WriteLine("\n№  | категорія            | місяць | вартість");
+        Console.WriteLine("---+----------------------+--------+---------");
+        for (int k = 0; k < sessionCount; k++)
+        {
+            string catName = CategoryNameById(sessionCategoryIds[k]);
+            Console.WriteLine("{0,2} | {1,-20} | {2,6} | {3,6} грн", sessionIds[k], catName, sessionMonths[k], sessionPrices[k]);
+        }
+    }
+
+    static int CategoryIndexById(int id)
+    {
+        for (int i = 0; i < catCount; i++)
+        {
+            if (catIds[i] == id) return i;
+        }
+        return -1;
+    }
+
+    static string CategoryNameById(int id)
+    {
+        int idx = CategoryIndexById(id);
+        return (idx >= 0 && idx < catCount && catNames[idx] != null) ? catNames[idx] : "(невідома)";
+    }
+
+    static int[,] BuildSummaryGrid(bool sumByPrice)
+    {
+        int safeRows = catCount > 0 ? catCount : 0;
+        int[,] grid = new int[safeRows, 12];
+
+        for (int k = 0; k < sessionCount; k++)
+        {
+            int row = CategoryIndexById(sessionCategoryIds[k]);
+            int col = sessionMonths[k] - 1;
+
+            if (row >= 0 && row < safeRows && col >= 0 && col < 12)
+            {
+                grid[row, col] += sumByPrice ? sessionPrices[k] : 1;
+            }
+        }
+
+        return grid;
+    }
+
+    static void PrintSummaryGrid(bool sumByPrice)
+    {
+        if (catCount <= 0)
+        {
+            Console.WriteLine("неможливо побудувати зведену таблицю: довідник порожній.");
+            return;
+        }
+
+        int[,] grid = BuildSummaryGrid(sumByPrice);
+        int rows = grid.GetLength(0);
+        int cols = grid.GetLength(1);
+
+        string modeTitle = sumByPrice ? "сума вартості (грн)" : "кількість записів (шт.)";
+        Console.WriteLine("\n=== зведена таблиця: " + modeTitle + " ===");
+
+        Console.Write("{0,-18}", "категорія");
+        for (int j = 0; j < cols; j++)
+        {
+            Console.Write("{0,6}", "м" + (j + 1));
+        }
+        Console.WriteLine("{0,8}", "разом");
+
+        int[] colTotals = new int[cols];
+        int grandTotal = 0;
+
+        for (int i = 0; i < rows; i++)
+        {
+            int rowTotal = 0;
+            string rawLabel = catNames[i] ?? "";
+            string label = rawLabel.Length > 18 ? rawLabel.Substring(0, 18) : rawLabel;
+            Console.Write("{0,-18}", label);
+
+            for (int j = 0; j < cols; j++)
+            {
+                int val = grid[i, j];
+                Console.Write("{0,6}", val);
+                rowTotal += val;
+                colTotals[j] += val;
+            }
+
+            Console.WriteLine("{0,8}", rowTotal);
+            grandTotal += rowTotal;
+        }
+
+        Console.Write("{0,-18}", "сума стовпця");
+        int sumOfColTotals = 0;
+        for (int j = 0; j < cols; j++)
+        {
+            Console.Write("{0,6}", colTotals[j]);
+            sumOfColTotals += colTotals[j];
+        }
+        Console.WriteLine("{0,8}", grandTotal);
+
+        string checkResult = grandTotal == sumOfColTotals ? "збігається (ok)" : "помилка (не збігається)";
+        Console.WriteLine(
+            "перевірка: сума підсумків рядків = " + grandTotal +
+            ", сума підсумків стовпців = " + sumOfColTotals +
+            " -> " + checkResult);
+    }
+
+    static void SeedDemoData()
+    {
+        string[] initialCats = { "портретна", "весільна", "предметна", "сімейна" };
+        for (int i = 0; i < initialCats.Length && catCount < CatCapacity; i++)
+        {
+            catIds[catCount] = nextCatId++;
+            catNames[catCount] = initialCats[i];
+            catActive[catCount] = true;
+            catCount++;
+        }
+
+        int[] demoCats = { 1, 2, 1, 3, 4 };
+        int[] demoMonths = { 1, 2, 2, 5, 12 };
+        int[] demoPrices = { 1500, 6000, 1800, 2200, 2500 };
+
+        for (int i = 0; i < demoCats.Length && sessionCount < SessionCapacity; i++)
+        {
+            sessionIds[sessionCount] = nextSessionId++;
+            sessionCategoryIds[sessionCount] = demoCats[i];
+            sessionMonths[sessionCount] = demoMonths[i];
+            sessionPrices[sessionCount] = demoPrices[i];
+            sessionCount++;
+        }
+    }
+}
