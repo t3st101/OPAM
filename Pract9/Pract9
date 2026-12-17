@@ -1,0 +1,123 @@
+﻿using System;
+using System.Collections.Generic;
+
+namespace practichna9
+{
+    internal class Program
+    {
+        static int comparisons;
+
+        static void Main(string[] args)
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+
+            // завдання 1
+            Console.WriteLine("завдання 1:");
+            BubbleSortNoFlag(new int[6]);
+            Console.WriteLine($"для n = 6: лічильник = {comparisons} (за формулою: 15)");
+
+            BubbleSortNoFlag(new int[10]);
+            Console.WriteLine($"для n = 10: лічильник = {comparisons} (за формулою: 45)\n");
+
+            // завдання 2
+            Console.WriteLine("завдання 2:");
+            int[] arr = { 14, 3, 27, 9, 21, 3, 18, 6 };
+            FindAll(arr, 3);
+            FindAll(arr, 100);
+            Console.WriteLine();
+
+            // завдання 3
+            Console.WriteLine("завдання 3:");
+            int[] salaries = { 14200, 15800, 13900, 16500, 87000 };
+            double median = Median(salaries);
+            double average = Average(salaries);
+
+            Console.WriteLine($"вихідний масив: {string.Join(", ", salaries)}");
+            Console.WriteLine($"медіана: {median}");
+            Console.WriteLine($"середнє арифметичне: {average}");
+        }
+
+        // завдання 1:
+        static void BubbleSortNoFlag(int[] a)
+        {
+            comparisons = 0;
+            for (int pass = 1; pass < a.Length; pass++)
+            {
+                for (int j = 0; j < a.Length - pass; j++)
+                {
+                    comparisons++;
+                    if (a[j] > a[j + 1])
+                    {
+                        int temp = a[j];
+                        a[j] = a[j + 1];
+                        a[j + 1] = temp;
+                    }
+                }
+            }
+        }
+
+        // завдання 2:
+        static void FindAll(int[] a, int key)
+        {
+            comparisons = 0;
+            List<int> foundIndices = new List<int>();
+
+            for (int i = 0; i < a.Length; i++)
+            {
+                comparisons++;
+                if (a[i] == key)
+                {
+                    foundIndices.Add(i);
+                }
+            }
+
+            if (foundIndices.Count > 0)
+            {
+                Console.WriteLine($"ключ {key} знайдено на індексах: {string.Join(", ", foundIndices)} (кількість: {foundIndices.Count}, порівнянь: {comparisons})");
+            }
+            else
+            {
+                Console.WriteLine($"ключ {key} у масиві не трапляється (порівнянь: {comparisons})");
+            }
+        }
+
+        // завдання 3:
+        static double Median(int[] a)
+        {
+            int[] copy = (int[])a.Clone(); // копіюється масив  не змінюється оригінал
+
+            for (int i = 1; i < copy.Length; i++)
+            {
+                int key = copy[i];
+                int j = i - 1;
+                while (j >= 0 && copy[j] > key) // перевірка j >= 0  інакше copy[-1]
+                {
+                    copy[j + 1] = copy[j];
+                    j--;
+                }
+                copy[j + 1] = key;
+            }
+
+            int n = copy.Length;
+            if (n % 2 == 1)
+            {
+                return copy[n / 2]; // для непарної довжини бере центральний елемент
+            }
+            else
+            {
+                return (copy[n / 2 - 1] + copy[n / 2]) / 2.0; // для парної середнє двох центральних
+            }
+        }
+
+        // середнє арифметичне:
+        static double Average(int[] a)
+        {
+            double sum = 0;
+            for (int i = 0; i < a.Length; i++)
+            {
+                sum += a[i];
+            }
+            return sum / a.Length;
+        }
+    }
+}
