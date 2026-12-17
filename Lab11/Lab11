@@ -1,0 +1,517 @@
+﻿using System;
+using System.Globalization;
+
+class Program
+{
+    const int Capacity = 100;
+
+    static int[] ids = new int[Capacity];
+    static string[] clients = new string[Capacity];
+    static int[] shootingTypeIds = new int[Capacity];
+    static DateTime[] dates = new DateTime[Capacity];
+    static int[] durations = new int[Capacity];
+    static int[] processedPhotos = new int[Capacity];
+    static double[] prices = new double[Capacity];
+    static bool[] isDelivered = new bool[Capacity];
+
+    static int count = 0;
+    static int nextId = 1;
+
+    static void Main()
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        Console.InputEncoding = System.Text.Encoding.UTF8;
+
+        SeedTestData();
+
+        while (true)
+        {
+            Console.WriteLine("\nфотостудія:");
+            Console.WriteLine("1: всі фотосесії");
+            Console.WriteLine("2: додати фотосесію");
+            Console.WriteLine("3: знайти фотосесію");
+            Console.WriteLine("4: змінити запис");
+            Console.WriteLine("5: видалити запис");
+            Console.WriteLine("6: загальна інформація");
+            Console.WriteLine("0: вихід");
+            Console.Write("ваш вибір: ");
+
+            string choice = ReadLineTrimmed();
+            Console.WriteLine();
+
+            switch (choice)
+            {
+                // 1
+                case "1":
+                    ShowAll();
+                    break;
+
+                // 2
+                case "2":
+                    AddPhotoshoot();
+                    break;
+
+                // 3
+                case "3":
+                    SearchMenu();
+                    break;
+
+                // 4
+                case "4":
+                    EditPhotoshoot();
+                    break;
+
+                // 5
+                case "5":
+                    DeletePhotoshoot();
+                    break;
+
+                // 6
+                case "6":
+                    ShowSummary();
+                    break;
+
+                // 0
+                case "0":
+                    return;
+
+                default:
+                    Console.WriteLine("невідомий пункт меню.");
+                    break;
+            }
+        }
+    }
+
+    static string ReadLineTrimmed()
+    {
+        return (Console.ReadLine() ?? "").Trim();
+    }
+
+    static void SeedTestData()
+    {
+        AddRecordInternal("Славік Роман", 1, new DateTime(2026, 11, 10), 2, 45, 2500.0, true);
+        AddRecordInternal("Петрусик Назар", 2, new DateTime(2026, 11, 18), 3, 80, 4200.0, false);
+        AddRecordInternal("Жупан Арсен", 1, new DateTime(2026, 11, 22), 1, 20, 1500.0, false);
+    }
+
+    static void AddRecordInternal(string client, int typeId, DateTime date, int duration, int photos, double price, bool delivered)
+    {
+        ids[count] = nextId++;
+        clients[count] = client;
+        shootingTypeIds[count] = typeId;
+        dates[count] = date;
+        durations[count] = duration;
+        processedPhotos[count] = photos;
+        prices[count] = price;
+        isDelivered[count] = delivered;
+        count++;
+    }
+
+    // 1
+    static void ShowAll()
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("сховище порожнє.");
+            return;
+        }
+        PrintTableHeader();
+        for (int i = 0; i < count; i++)
+        {
+            PrintPhotoshootRow(i);
+        }
+        Console.WriteLine($"усього записів: {count}");
+    }
+
+    // 2
+    static void AddPhotoshoot()
+    {
+        if (count >= Capacity)
+        {
+            Console.WriteLine("сховище заповнене.");
+            return;
+        }
+
+        string client;
+        while (true)
+        {
+            Console.Write("клієнт: ");
+            client = ReadLineTrimmed();
+            if (client.Length >= 2) break;
+            Console.WriteLine("введіть ім'я клієнта (не менше 2 символів).");
+        }
+
+        int typeId = ReadInt("код типу зйомки: ", 1, 100);
+
+        DateTime date;
+        while (true)
+        {
+            Console.Write("дата (дд.мм.рррр): ");
+            if (DateTime.TryParseExact(ReadLineTrimmed(), "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+                break;
+            Console.WriteLine("некоректна дата.");
+        }
+
+        int duration = ReadInt("тривалість (год): ", 1, 24);
+        int photos = ReadInt("кількість оброблених фото: ", 0, 10000);
+        double price = ReadDouble("ціна (грн): ", 0, 1000000);
+
+        bool delivered;
+        while (true)
+        {
+            Console.Write("чи віддано замовлення (так/ні): ");
+            string ans = ReadLineTrimmed().ToLower();
+            if (ans == "так") { delivered = true; break; }
+            if (ans == "ні") { delivered = false; break; }
+            Console.WriteLine("введіть «так» або «ні».");
+        }
+
+        AddRecordInternal(client, typeId, date, duration, photos, price, delivered);
+        Console.WriteLine($"фотосесію №{ids[count - 1]} додано.");
+    }
+
+    // 3
+    static void SearchMenu()
+    {
+        Console.WriteLine("1 — пошук за клієнтом");
+        Console.WriteLine("2 — пошук за діапазоном ціни");
+        Console.Write("оберіть спосіб пошуку: ");
+        string sub = ReadLineTrimmed();
+
+        if (sub == "1") SearchByClient();
+        else if (sub == "2") SearchByPriceRange();
+        else Console.WriteLine("невірний вибір.");
+    }
+
+    // 3, 4, 5
+    static int FindIndexById(int[] ids, int count, int id)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if (ids[i] == id) return i;
+        }
+        return -1;
+    }
+
+    // 3
+    static void SearchByClient()
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("сховище порожнє.");
+            return;
+        }
+
+        Console.Write("введіть ім'я або частину імені клієнта: ");
+        string query = ReadLineTrimmed();
+        int foundCount = 0;
+
+        for (int i = 0; i < count; i++)
+        {
+            if (clients[i].Contains(query))
+            {
+                if (foundCount == 0) PrintTableHeader();
+                PrintPhotoshootRow(i);
+                foundCount++;
+            }
+        }
+
+        if (foundCount == 0)
+            Console.WriteLine($"фотосесій для клієнта «{query}» не знайдено.");
+        else
+            Console.WriteLine($"знайдено записів: {foundCount}");
+    }
+
+    // 3
+    static void SearchByPriceRange()
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("сховище порожнє.");
+            return;
+        }
+
+        double from = ReadDouble("мінімальна ціна (від): ", 0, double.MaxValue);
+        double to = ReadDouble("максимальна ціна (до): ", 0, double.MaxValue);
+
+        if (from > to)
+        {
+            Console.WriteLine("помилка: нижня межа ціни не може бути більшою за верхню.");
+            return;
+        }
+
+        int foundCount = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (prices[i] >= from && prices[i] <= to)
+            {
+                if (foundCount == 0) PrintTableHeader();
+                PrintPhotoshootRow(i);
+                foundCount++;
+            }
+        }
+
+        if (foundCount == 0)
+            Console.WriteLine($"фотосесій у діапазоні від {from:F2} до {to:F2} грн не знайдено.");
+        else
+            Console.WriteLine($"знайдено записів: {foundCount}");
+    }
+
+    // 4
+    static void EditPhotoshoot()
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("сховище порожнє.");
+            return;
+        }
+
+        int id = ReadInt("введіть номер фотосесії для редагування: ", 1, int.MaxValue);
+        int index = FindIndexById(ids, count, id);
+
+        if (index == -1)
+        {
+            Console.WriteLine($"фотосесії №{id} не існує.");
+            return;
+        }
+
+        Console.WriteLine("натисніть enter, щоб залишити поле без змін.");
+
+        Console.Write($"клієнт [{clients[index]}]: ");
+        string inputClient = ReadLineTrimmed();
+        if (inputClient.Length > 0) clients[index] = inputClient;
+
+        while (true)
+        {
+            Console.Write($"код типу зйомки [{shootingTypeIds[index]}]: ");
+            string inputType = ReadLineTrimmed();
+            if (inputType.Length == 0) break;
+            if (int.TryParse(inputType, out int newType) && newType > 0)
+            {
+                shootingTypeIds[index] = newType;
+                break;
+            }
+            Console.WriteLine("некоректне число.");
+        }
+
+        while (true)
+        {
+            Console.Write($"дата (дд.мм.рррр) [{dates[index]:dd.MM.yyyy}]: ");
+            string inputDate = ReadLineTrimmed();
+            if (inputDate.Length == 0) break;
+            if (DateTime.TryParseExact(inputDate, "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime newDate))
+            {
+                dates[index] = newDate;
+                break;
+            }
+            Console.WriteLine("некоректна дата.");
+        }
+
+        while (true)
+        {
+            Console.Write($"тривалість у годинах [{durations[index]}]: ");
+            string inputDuration = ReadLineTrimmed();
+            if (inputDuration.Length == 0) break;
+            if (int.TryParse(inputDuration, out int newDuration) && newDuration > 0)
+            {
+                durations[index] = newDuration;
+                break;
+            }
+            Console.WriteLine("некоректне число.");
+        }
+
+        while (true)
+        {
+            Console.Write($"кількість оброблених фото [{processedPhotos[index]}]: ");
+            string inputPhotos = ReadLineTrimmed();
+            if (inputPhotos.Length == 0) break;
+            if (int.TryParse(inputPhotos, out int newPhotos) && newPhotos >= 0)
+            {
+                processedPhotos[index] = newPhotos;
+                break;
+            }
+            Console.WriteLine("некоректне число.");
+        }
+
+        while (true)
+        {
+            Console.Write($"ціна [{prices[index]:F2}]: ");
+            string inputPrice = ReadLineTrimmed();
+            if (inputPrice.Length == 0) break;
+            if (double.TryParse(inputPrice, out double newPrice) && newPrice >= 0)
+            {
+                prices[index] = newPrice;
+                break;
+            }
+            Console.WriteLine("некоректне число.");
+        }
+
+        while (true)
+        {
+            string currentStatusText = isDelivered[index] ? "так" : "ні";
+            Console.Write($"чи віддано замовлення (так/ні) [{currentStatusText}]: ");
+            string inputDelivered = ReadLineTrimmed().ToLower();
+            if (inputDelivered.Length == 0) break;
+            if (inputDelivered == "так") { isDelivered[index] = true; break; }
+            if (inputDelivered == "ні") { isDelivered[index] = false; break; }
+            Console.WriteLine("введіть «так» або «ні».");
+        }
+
+        Console.WriteLine($"запис про фотосесію №{id} оновлено.");
+    }
+
+    // 5
+    static void DeletePhotoshoot()
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("сховище порожнє.");
+            return;
+        }
+
+        int id = ReadInt("номер фотосесії для видалення: ", 1, int.MaxValue);
+        int index = FindIndexById(ids, count, id);
+
+        if (index == -1)
+        {
+            Console.WriteLine($"фотосесії №{id} немає.");
+            return;
+        }
+
+        Console.Write($"точно видалити фотосесію №{id} ({clients[index]})? (так/ні): ");
+        if (ReadLineTrimmed().ToLower() != "так")
+        {
+            Console.WriteLine("видалення скасовано.");
+            return;
+        }
+
+        // зсув усіх паралельних масивів вліво
+        for (int i = index; i < count - 1; i++)
+        {
+            ids[i] = ids[i + 1];
+            clients[i] = clients[i + 1];
+            shootingTypeIds[i] = shootingTypeIds[i + 1];
+            dates[i] = dates[i + 1];
+            durations[i] = durations[i + 1];
+            processedPhotos[i] = processedPhotos[i + 1];
+            prices[i] = prices[i + 1];
+            isDelivered[i] = isDelivered[i + 1];
+        }
+
+        count--;
+        Console.WriteLine($"фотосесію №{id} видалено. лишилося записів: {count}.");
+    }
+
+    // 6
+    static void ShowSummary()
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("сховище порожнє.");
+            return;
+        }
+
+        CalculateSummary(
+            out int totalCount,
+            out int inProgressCount,
+            out int completedCount,
+            out double maxPrice,
+            out int maxPriceId,
+            out double minPrice,
+            out int minPriceId,
+            out double averagePrice
+        );
+
+        Console.WriteLine("загальна інформація:");
+        Console.WriteLine($"загальна кількість фотосесій: {totalCount}");
+        Console.WriteLine($"замовлень у роботі: {inProgressCount}");
+        Console.WriteLine($"завершених замовлень: {completedCount}");
+        Console.WriteLine($"найдорожча фотосесія: {maxPrice:F2} грн (запис №{maxPriceId})");
+        Console.WriteLine($"найдешевша фотосесія: {minPrice:F2} грн (запис №{minPriceId})");
+        Console.WriteLine($"середня ціна фотосесії: {averagePrice:F2} грн");
+    }
+
+    // 6
+    static void CalculateSummary(
+        out int totalCount,
+        out int inProgressCount,
+        out int completedCount,
+        out double maxPrice,
+        out int maxPriceId,
+        out double minPrice,
+        out int minPriceId,
+        out double averagePrice)
+    {
+        totalCount = count;
+        inProgressCount = 0;
+        completedCount = 0;
+        double sumPrice = 0;
+
+
+        maxPrice = prices[0];
+        maxPriceId = ids[0];
+        minPrice = prices[0];
+        minPriceId = ids[0];
+
+
+        for (int i = 0; i < count; i++)
+        {
+            if (isDelivered[i]) completedCount++;
+            else inProgressCount++;
+
+            double currentPrice = prices[i];
+            sumPrice += currentPrice;
+
+            if (currentPrice > maxPrice)
+            {
+                maxPrice = currentPrice;
+                maxPriceId = ids[i];
+            }
+
+            if (currentPrice < minPrice)
+            {
+                minPrice = currentPrice;
+                minPriceId = ids[i];
+            }
+        }
+
+        averagePrice = sumPrice / count;
+    }
+
+    // 1, 3
+    static void PrintTableHeader()
+    {
+        Console.WriteLine("--------------------------------------------------------------------------------------------");
+        Console.WriteLine($"{"№",-4} | {"клієнт",-18} | {"тип",-4} | {"дата",-10} | {"год.",-4} | {"фото",-5} | {"ціна",-9} | {"віддано",-7}");
+        Console.WriteLine("--------------------------------------------------------------------------------------------");
+    }
+
+    // 1, 3
+    static void PrintPhotoshootRow(int i)
+    {
+        string deliveredText = isDelivered[i] ? "так" : "ні";
+        Console.WriteLine($"{ids[i],-4} | {clients[i],-18} | {shootingTypeIds[i],-4} | {dates[i]:dd.MM.yyyy} | {durations[i],-4} | {processedPhotos[i],-5} | {prices[i],-9:F2} | {deliveredText,-7}");
+    }
+
+    static int ReadInt(string prompt, int min, int max)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            if (int.TryParse(ReadLineTrimmed(), out int val) && val >= min && val <= max)
+                return val;
+            Console.WriteLine($"введіть ціле число від {min} до {max}.");
+        }
+    }
+
+    static double ReadDouble(string prompt, double min, double max)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            if (double.TryParse(ReadLineTrimmed(), out double val) && val >= min && val <= max)
+                return val;
+            Console.WriteLine("введіть коректне число.");
+        }
+    }
+}
