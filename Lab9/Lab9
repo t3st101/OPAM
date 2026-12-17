@@ -1,0 +1,185 @@
+using System;
+using System.Globalization;
+using System.Text;
+
+namespace Practice07
+{
+    internal class Program
+    {
+        static void Main(string[] args)
+        {
+            Console.OutputEncoding = Encoding.UTF8;
+            const int Capacity = 100;
+            double[] prices = new double[Capacity];
+            int count = 0;
+
+            while (true)
+            {
+                Console.WriteLine("\nфотостудія:");
+                Console.WriteLine("1. додати значення");
+                Console.WriteLine("2. показати всі значення");
+                Console.WriteLine("3. видалити за номером");
+                Console.WriteLine("4. показати статистику");
+                Console.WriteLine("5. дослід ref і значення");
+                Console.WriteLine("0. вихід");
+
+                int choice = ReadInt("вибір: ", 0, 5);
+                if (choice == 0) break;
+
+                switch (choice)
+                {
+                    case 1:
+                        double newValue = ReadDouble("вартість (грн): ", 0, 100000);
+                        AddValue(prices, ref count, newValue, Capacity);
+                        Console.WriteLine($"поточна кількість записів: {count}");
+                        break;
+                    case 2:
+                        PrintValues(prices, count);
+                        break;
+                    case 3:
+                        if (count == 0)
+                        {
+                            Console.WriteLine("список порожній.");
+                        }
+                        else
+                        {
+                            int num = ReadInt($"номер для видалення (1-{count}): ", 1, count);
+                            RemoveAt(prices, ref count, num - 1);
+                        }
+                        break;
+                    case 4:
+                        Statistics(prices, count, out double sum, out double average);
+                        FindMax(prices, count, out double maxValue, out int maxIndex);
+                        Console.WriteLine($"сума: {sum:f2}");
+                        Console.WriteLine($"середнє: {average:f2}");
+                        if (maxIndex != -1)
+                        {
+                            Console.WriteLine($"максимум: {maxValue:f2} (номер {maxIndex + 1})");
+                        }
+                        else
+                        {
+                            Console.WriteLine("максимум: немає даних");
+                        }
+                        break;
+                    case 5:
+                        int testNumber = 50;
+                        Console.WriteLine($"до виклику TryChangeInt: {testNumber}");
+                        TryChangeInt(testNumber);
+                        Console.WriteLine($"після виклику TryChangeInt: {testNumber}");
+
+                        double[] testArray = { 2400.00, 3600.00 };
+                        Console.WriteLine($"до виклику ChangeFirstElement: {testArray[0]:f2}");
+                        ChangeFirstElement(testArray);
+                        Console.WriteLine($"після виклику ChangeFirstElement: {testArray[0]:f2}");
+                        break;
+                }
+            }
+        }
+
+        static void AddValue(double[] values, ref int count, double newValue, int capacity)
+        {
+            if (count == capacity)
+            {
+                Console.WriteLine("місця більше немає.");
+                return;
+            }
+            values[count] = newValue;
+            count++;
+        }
+
+        static void PrintValues(double[] values, int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("список порожній.");
+                return;
+            }
+            Console.WriteLine($"{"№",4} {"вартість",12}");
+            Console.WriteLine(new string('-', 18));
+            for (int i = 0; i < count; i++)
+            {
+                Console.WriteLine($"{i + 1,4} {values[i],12:f2}");
+            }
+        }
+
+        static void FindMax(double[] values, int count, out double maxValue, out int maxIndex)
+        {
+            if (count == 0)
+            {
+                maxValue = 0;
+                maxIndex = -1;
+                return;
+            }
+            maxValue = values[0];
+            maxIndex = 0;
+            for (int i = 1; i < count; i++)
+            {
+                if (values[i] > maxValue)
+                {
+                    maxValue = values[i];
+                    maxIndex = i;
+                }
+            }
+        }
+
+        static void Statistics(double[] values, int count, out double sum, out double average)
+        {
+            sum = 0;
+            for (int i = 0; i < count; i++)
+            {
+                sum += values[i];
+            }
+            average = count > 0 ? sum / count : 0;
+        }
+
+        static void RemoveAt(double[] values, ref int count, int index)
+        {
+            if (index < 0 || index >= count)
+            {
+                Console.WriteLine("неправильний номер для видалення.");
+                return;
+            }
+            for (int i = index; i < count - 1; i++)
+            {
+                values[i] = values[i + 1];
+            }
+            count--;
+            Console.WriteLine("запис видалено.");
+        }
+
+        static void TryChangeInt(int value)
+        {
+            value = value + 100;
+        }
+
+        static void ChangeFirstElement(double[] values)
+        {
+            if (values.Length > 0)
+            {
+                values[0] = values[0] + 100;
+            }
+        }
+
+        static int ReadInt(string prompt, int min, int max)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = (Console.ReadLine() ?? string.Empty).Trim();
+                if (int.TryParse(input, out int value) && value >= min && value <= max) return value;
+                Console.WriteLine($"потрібне ціле число від {min} до {max}.");
+            }
+        }
+
+        static double ReadDouble(string prompt, double min, double max)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = (Console.ReadLine() ?? string.Empty).Trim().Replace(',', '.');
+                if (double.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && value >= min && value <= max) return value;
+                Console.WriteLine($"потрібне число від {min} до {max}.");
+            }
+        }
+    }
+}
