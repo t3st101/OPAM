@@ -1,0 +1,277 @@
+﻿using System;
+
+namespace Practichna4
+{
+    internal class Program
+    {
+        static void Main(string[] args)
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Console.InputEncoding = System.Text.Encoding.UTF8;
+
+            bool work = true;
+            while (work)
+            {
+                Console.WriteLine("\nвиберіть завдання:");
+                Console.WriteLine("1. сума та кількість парних чисел");
+                Console.WriteLine("2. таблиця множення");
+                Console.WriteLine("3. визначення типу трикутника");
+                Console.WriteLine("4. прямокутник із символів");
+                Console.WriteLine("5. трикутна фігура");
+                Console.WriteLine("6. повна таблиця множення (1-9)");
+                Console.WriteLine("7. сума цифр числа");
+                Console.WriteLine("8. витрати пального");
+                Console.WriteLine("9. надрукувати відповіді та таблиці");
+                Console.WriteLine("0. вихід");
+                Console.Write("оберіть пункт меню: ");
+
+                string choice = Console.ReadLine();
+
+                switch (choice)
+                {
+                    case "1":
+                        SumEvenNumbers();
+                        break;
+                    case "2":
+                        MultiplicationTable();
+                        break;
+                    case "3":
+                        CheckTriangle();
+                        break;
+                    case "4":
+                        PrintRectangle();
+                        break;
+                    case "5":
+                        PrintTriangle();
+                        break;
+                    case "6":
+                        FullMultiplicationTable();
+                        break;
+                    case "7":
+                        Console.Write("введіть число: ");
+                        if (int.TryParse(Console.ReadLine(), out int num))
+                        {
+                            SumOfDigits(num);
+                        }
+                        else
+                        {
+                            Console.WriteLine("помилка: введено некоректне число.");
+                        }
+                        break;
+                    case "8":
+                        CalculateFuelConsumption();
+                        break;
+                    case "9":
+                        PrintReportData();
+                        break;
+                    case "0":
+                        work = false;
+                        Console.WriteLine("завершення роботи.");
+                        break;
+                    default:
+                        Console.WriteLine("помилка: такого пункту меню не існує. спробуйте ще раз.");
+                        break;
+                }
+            }
+        }
+
+        // завдання 1
+        static void SumEvenNumbers()
+        {
+            Console.Write("введіть кількість чисел n: ");
+            if (!int.TryParse(Console.ReadLine(), out int n) || n <= 0)
+            {
+                Console.WriteLine("некоректна кількість чисел.");
+                return;
+            }
+
+            int sum = 0;
+            int count = 0;
+
+            for (int i = 0; i < n; i++)
+            {
+                Console.Write($"введіть число {i + 1}: ");
+                int x = int.Parse(Console.ReadLine());
+
+                if (x % 2 == 0)
+                {
+                    sum += x;
+                    count++;
+                }
+            }
+
+            if (count == 0)
+            {
+                Console.WriteLine("парних чисел не введено.");
+            }
+            else
+            {
+                double average = (double)sum / count;
+                Console.WriteLine($"сума парних чисел: {sum}");
+                Console.WriteLine($"кількість парних чисел: {count}");
+                Console.WriteLine($"середнє значення: {average:F2}");
+            }
+        }
+
+        // завдання 2
+        static void MultiplicationTable()
+        {
+            Console.Write("введіть число n (відмінне від 0): ");
+            int n = int.Parse(Console.ReadLine());
+
+            while (n == 0)
+            {
+                Console.Write("число не повинно дорівнювати 0! введіть повторно: ");
+                n = int.Parse(Console.ReadLine());
+            }
+
+            for (int i = 1; i <= 10; i++)
+            {
+                Console.WriteLine($"{n} * {i} = {n * i}");
+            }
+        }
+
+        // завдання 3
+        static void PrintRectangle()
+        {
+            Console.Write("рядків: ");
+            int rows = int.Parse(Console.ReadLine());
+            Console.Write("стовпців: ");
+            int cols = int.Parse(Console.ReadLine());
+
+            for (int i = 0; i < rows; i++)
+            {
+                for (int j = 0; j < cols; j++)
+                {
+                    Console.Write("* ");
+                }
+                Console.WriteLine();
+            }
+        }
+
+        // завдання 4
+        static void PrintTriangle()
+        {
+            Console.Write("рядків: ");
+            int n = int.Parse(Console.ReadLine());
+
+            for (int i = 1; i <= n; i++)
+            {
+                for (int j = 1; j <= i; j++)
+                {
+                    Console.Write("* ");
+                }
+                Console.WriteLine();
+            }
+        }
+
+        // завдання 5
+        static void CheckTriangle()
+        {
+            Console.Write("введіть сторону a: ");
+            double a = double.Parse(Console.ReadLine());
+            Console.Write("введіть сторону b: ");
+            double b = double.Parse(Console.ReadLine());
+            Console.Write("введіть сторону c: ");
+            double c = double.Parse(Console.ReadLine());
+
+            if (a + b > c && a + c > b && b + c > a)
+            {
+                if (a == b && b == c)
+                {
+                    Console.WriteLine("трикутник існує. тип: рівносторонній.");
+                }
+                else if (a == b || b == c || a == c)
+                {
+                    Console.WriteLine("трикутник існує. тип: рівнобедрений.");
+                }
+                else
+                {
+                    Console.WriteLine("трикутник існує. тип: різносторонній.");
+                }
+            }
+            else
+            {
+                Console.WriteLine("трикутник із такими сторонами не існує.");
+            }
+        }
+
+        // завдання 6
+        static void FullMultiplicationTable()
+        {
+            Console.WriteLine("\n_повна таблиця множення (1-9)");
+            for (int i = 1; i <= 9; i++)
+            {
+                for (int j = 1; j <= 9; j++)
+                {
+                    Console.Write($"{i * j,4}");
+                }
+                Console.WriteLine();
+            }
+        }
+
+        // завдання 7
+        static void SumOfDigits(int number)
+        {
+            int original = number;
+            int absNumber = Math.Abs(number);
+            int sum = 0;
+
+            if (absNumber == 0)
+            {
+                sum = 0;
+            }
+            else
+            {
+                while (absNumber > 0)
+                {
+                    sum += absNumber % 10;
+                    absNumber /= 10;
+                }
+            }
+
+            Console.WriteLine($"сума цифр числа {original} дорівнює: {sum}");
+        }
+
+        // завдання 8 / 9
+        static void CalculateFuelConsumption()
+        {
+            double totalFuel = 0;
+            int daysCount = 0;
+            double maxFuel = -1;
+            int maxDay = 0;
+
+            Console.WriteLine("введіть добові витрати пального (літри). стоп-значення: -1");
+            Console.Write("день 1: ");
+            double input = double.Parse(Console.ReadLine());
+
+            while (input != -1)
+            {
+                daysCount++;
+                totalFuel += input;
+
+                if (input > maxFuel)
+                {
+                    maxFuel = input;
+                    maxDay = daysCount;
+                }
+
+                Console.Write($"день {daysCount + 1}: ");
+                input = double.Parse(Console.ReadLine());
+            }
+
+            if (daysCount == 0)
+            {
+                Console.WriteLine("дані про витрати пального відсутні (стоп-значення введено першим).");
+            }
+            else
+            {
+                double avgFuel = totalFuel / daysCount;
+                Console.WriteLine($"\n_результати");
+                Console.WriteLine($"загальна витрата: {totalFuel} л");
+                Console.WriteLine($"кількість днів: {daysCount}");
+                Console.WriteLine($"середньодобова витрата: {avgFuel:F2} л");
+                Console.WriteLine($"найбільша витрата: {maxFuel} л (день №{maxDay})");
+            }
+        }
+       
