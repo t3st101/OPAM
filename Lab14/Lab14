@@ -1,0 +1,416 @@
+using System;
+using System.Globalization;
+using System.Text;
+
+namespace Practice07
+{
+    internal class Program
+    {
+        const int Capacity = 100;
+        const int UserCapacity = 50;
+
+        static int[] ids = new int[Capacity];
+        static string[] clients = new string[Capacity];
+        static string[] photographers = new string[Capacity];
+        static DateTime[] shootDates = new DateTime[Capacity];
+        static int[] hours = new int[Capacity];
+        static double[] prices = new double[Capacity];
+        static int[] typeIds = new int[Capacity];
+        static bool[] isPaid = new bool[Capacity];
+        static int count = 0;
+        static int nextId = 1;
+
+        static int[] userIds = new int[UserCapacity];
+        static string[] logins = new string[UserCapacity];
+        static int[] hashes = new int[UserCapacity];
+        static string[] fullNames = new string[UserCapacity];
+        static string[] roles = new string[UserCapacity];
+        static bool[] userActive = new bool[UserCapacity];
+        static int userCount = 0;
+        static int nextUserId = 1;
+        static int currentUserIndex = -1;
+
+        static void Main(string[] args)
+        {
+            Console.OutputEncoding = Encoding.UTF8;
+            Console.InputEncoding = Encoding.UTF8;
+
+            if (userCount == 0)
+            {
+                userIds[0] = nextUserId++;
+                logins[0] = "admin";
+                hashes[0] = PasswordHash("admin123");
+                fullNames[0] = "адміністратор студії";
+                roles[0] = "адміністратор";
+                userActive[0] = true;
+                userCount = 1;
+            }
+
+            while (true)
+            {
+                if (currentUserIndex == -1)
+                {
+                    Console.WriteLine("\nфотостудія:");
+                    Console.WriteLine("1. увійти");
+                    Console.WriteLine("2. зареєструватися");
+                    Console.WriteLine("0. вихід");
+                    int authChoice = ReadInt("вибір: ", 0, 2);
+                    if (authChoice == 0) break;
+                    if (authChoice == 1)
+                    {
+                        currentUserIndex = Login();
+                        if (currentUserIndex != -1)
+                        {
+                            Console.WriteLine($"вхід виконано: {fullNames[currentUserIndex]} ({roles[currentUserIndex]})");
+                        }
+                    }
+                    else if (authChoice == 2)
+                    {
+                        Register();
+                    }
+                    continue;
+                }
+
+                bool isAdmin = roles[currentUserIndex] == "адміністратор";
+                Console.WriteLine($"\nменю ({roles[currentUserIndex]}):");
+                Console.WriteLine("1. показати всі записи");
+                Console.WriteLine("2. змінити пароль");
+                Console.WriteLine("3. дослід кодів символів");
+                if (isAdmin)
+                {
+                    Console.WriteLine("4. додати запис");
+                    Console.WriteLine("5. заповнити тестовими даними");
+                }
+                Console.WriteLine("0. вийти з акаунта");
+
+                int maxMenu = isAdmin ? 5 : 3;
+                int choice = ReadInt("вибір: ", 0, maxMenu);
+                if (choice == 0)
+                {
+                    currentUserIndex = -1;
+                    continue;
+                }
+
+                switch (choice)
+                {
+                    case 1:
+                        PrintAllRecords();
+                        break;
+                    case 2:
+                        ChangePassword();
+                        break;
+                    case 3:
+                        ExploreCodes();
+                        break;
+                    case 4:
+                        AddRecord();
+                        break;
+                    case 5:
+                        SeedSampleData();
+                        break;
+                }
+            }
+        }
+
+        static bool RequireAdmin()
+        {
+            if (currentUserIndex == -1 || roles[currentUserIndex] != "адміністратор")
+            {
+                Console.WriteLine("недостатньо прав. потрібна роль адміністратора.");
+                return false;
+            }
+            return true;
+        }
+
+        static int PasswordHash(string password)
+        {
+            int hash = 7;
+            for (int i = 0; i < password.Length; i++)
+            {
+                hash = hash * 31 + (int)password[i];
+            }
+            return hash;
+        }
+
+        static string ReadPassword(string prompt)
+        {
+            Console.Write(prompt);
+            string password = "";
+            while (true)
+            {
+                ConsoleKeyInfo key = Console.ReadKey(true);
+                if (key.Key == ConsoleKey.Enter)
+                {
+                    Console.WriteLine();
+                    return password;
+                }
+                if (key.Key == ConsoleKey.Backspace)
+                {
+                    if (password.Length > 0)
+                    {
+                        password = password.Substring(0, password.Length - 1);
+                        Console.Write("\b \b");
+                    }
+                    continue;
+                }
+                password += key.KeyChar;
+                Console.Write("*");
+            }
+        }
+
+        static bool Register()
+        {
+            if (userCount == UserCapacity)
+            {
+                Console.WriteLine("більше користувачів додати не можна.");
+                return false;
+            }
+            string login = ReadText("логін: ");
+            if (login.Length < 3 || login.Length > 20)
+            {
+                Console.WriteLine("логін має містити від 3 до 20 символів.");
+                return false;
+            }
+            for (int i = 0; i < userCount; i++)
+            {
+                if (logins[i].ToLower() == login.ToLower())
+                {
+                    Console.WriteLine("такий логін уже зайнятий.");
+                    return false;
+                }
+            }
+            string password = ReadPassword("пароль: ");
+            if (password.Length < 4)
+            {
+                Console.WriteLine("пароль закороткий.");
+                return false;
+            }
+            userIds[userCount] = nextUserId;
+            logins[userCount] = login;
+            hashes[userCount] = PasswordHash(password);
+            fullNames[userCount] = ReadText("прізвище та ім'я: ");
+            roles[userCount] = "користувач";
+            userActive[userCount] = true;
+            userCount++;
+            nextUserId++;
+            Console.WriteLine($"користувача {login} створено.");
+            return true;
+        }
+
+        static int Login()
+        {
+            string login = ReadText("логін: ");
+            string password = ReadPassword("пароль: ");
+            int hash = PasswordHash(password);
+            for (int i = 0; i < userCount; i++)
+            {
+                if (logins[i].ToLower() == login.ToLower() && hashes[i] == hash && userActive[i])
+                {
+                    return i;
+                }
+            }
+            Console.WriteLine("неправильний логін або пароль.");
+            return -1;
+        }
+
+        static void ChangePassword()
+        {
+            string current = ReadPassword("поточний пароль: ");
+            if (PasswordHash(current) != hashes[currentUserIndex])
+            {
+                Console.WriteLine("неправильний поточний пароль.");
+                return;
+            }
+            string newPass1 = ReadPassword("новий пароль: ");
+            if (newPass1.Length < 4)
+            {
+                Console.WriteLine("пароль закороткий.");
+                return;
+            }
+            string newPass2 = ReadPassword("повторіть новий пароль: ");
+            if (newPass1 != newPass2)
+            {
+                Console.WriteLine("паролі не збігаються.");
+                return;
+            }
+            hashes[currentUserIndex] = PasswordHash(newPass1);
+            Console.WriteLine("пароль успішно змінено.");
+        }
+
+        static void ExploreCodes()
+        {
+            string text = ReadText("введіть рядок для досліду: ");
+            Console.WriteLine($"{"символ",-10} {"код",10} {"байтів utf-8",14}");
+            Console.WriteLine(new string('-', 36));
+            for (int i = 0; i < text.Length; i++)
+            {
+                string ch = text[i].ToString();
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length)
+                {
+                    ch = text.Substring(i, 2);
+                    i++;
+                }
+                int code = char.ConvertToUtf32(ch, 0);
+                int bytes = Encoding.UTF8.GetByteCount(ch);
+                Console.WriteLine($"{ch,-10} {code,10} {bytes,14}");
+            }
+            Console.WriteLine($"довжина у символах (length): {text.Length}");
+            Console.WriteLine($"розмір у байтах (utf-8): {Encoding.UTF8.GetByteCount(text)}");
+        }
+
+        static void AddRecord()
+        {
+            if (!RequireAdmin()) return;
+            if (count == Capacity)
+            {
+                Console.WriteLine("сховище заповнене.");
+                return;
+            }
+            string client = ReadText("клієнт: ");
+            string photographer = ReadText("фотограф: ");
+            DateTime shootDate = ReadDate("дата зйомки (дд.мм.рррр): ");
+            int duration = ReadInt("тривалість (год, 1-12): ", 1, 12);
+            double price = ReadDouble("вартість (грн): ", 0, 100000);
+            int typeId = ReadInt("код типу зйомки (1-портрет, 2-весілля, 3-предметна, 4-репортаж): ", 1, 4);
+            bool paid = ReadBool("оплачено (так/ні): ");
+
+            ids[count] = nextId;
+            clients[count] = client;
+            photographers[count] = photographer;
+            shootDates[count] = shootDate;
+            hours[count] = duration;
+            prices[count] = price;
+            typeIds[count] = typeId;
+            isPaid[count] = paid;
+            count++;
+            nextId++;
+            Console.WriteLine($"додано запис №{ids[count - 1]}.");
+        }
+
+        static void PrintAllRecords()
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("записів поки немає.");
+                return;
+            }
+            Console.WriteLine($"{"№",4} {"клієнт",-20} {"фотограф",-20} {"дата",12} {"год",5} {"вартість",10} {"тип",5} {"оплата",8}");
+            Console.WriteLine(new string('-', 90));
+            for (int i = 0; i < count; i++)
+            {
+                string paidMark = isPaid[i] ? "так" : "ні";
+                Console.WriteLine($"{ids[i],4} {clients[i],-20} {photographers[i],-20} {shootDates[i].ToString("dd.MM.yyyy"),12} {hours[i],5} {prices[i],10:f2} {typeIds[i],5} {paidMark,8}");
+            }
+            Console.WriteLine($"\nзаписів: {count}.");
+            double totalRevenue = CalculateTotalRevenue(prices, isPaid, count);
+            Console.WriteLine($"загальна сума оплачених замовлень: {totalRevenue:f2} грн.");
+        }
+
+        static void SeedSampleData()
+        {
+            if (!RequireAdmin()) return;
+            string[] sampleClients = { "коваль олена", "дідик роман", "пилипчинець марта", "гаврош іван", "левдар софія", "мотря андрій" };
+            string[] samplePhotographers = { "мельник ірина", "бондар тарас", "мельник ірина", "ткаченко олег", "бондар тарас", "ткаченко олег" };
+            DateTime[] sampleDates = {
+                new DateTime(2026, 11, 10), new DateTime(2026, 11, 12), new DateTime(2026, 11, 15),
+                new DateTime(2026, 11, 18), new DateTime(2026, 11, 20), new DateTime(2026, 11, 25)
+            };
+            int[] sampleHours = { 2, 6, 1, 3, 4, 2 };
+            double[] samplePrices = { 2400.00, 9500.00, 1200.00, 3600.00, 5200.00, 2000.00 };
+            int[] sampleTypes = { 1, 2, 3, 4, 1, 3 };
+            bool[] samplePaid = { true, true, false, true, false, true };
+
+            int added = 0;
+            for (int i = 0; i < sampleClients.Length; i++)
+            {
+                if (count == Capacity)
+                {
+                    Console.WriteLine("сховище заповнене, решту тестових записів не додано.");
+                    break;
+                }
+                ids[count] = nextId;
+                clients[count] = sampleClients[i];
+                photographers[count] = samplePhotographers[i];
+                shootDates[count] = sampleDates[i];
+                hours[count] = sampleHours[i];
+                prices[count] = samplePrices[i];
+                typeIds[count] = sampleTypes[i];
+                isPaid[count] = samplePaid[i];
+                count++;
+                nextId++;
+                added++;
+            }
+            Console.WriteLine($"додано тестових записів: {added}.");
+        }
+
+        static double CalculateTotalRevenue(double[] pricesArray, bool[] paidArray, int currentCount)
+        {
+            if (currentCount == 0) return 0.0;
+            double sum = 0.0;
+            for (int i = 0; i < currentCount; i++)
+            {
+                if (paidArray[i])
+                {
+                    sum += pricesArray[i];
+                }
+            }
+            return sum;
+        }
+
+        static string ReadText(string prompt)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = (Console.ReadLine() ?? string.Empty).Trim();
+                if (input.Length > 0) return input;
+                Console.WriteLine("поле не може бути порожнім.");
+            }
+        }
+
+        static int ReadInt(string prompt, int min, int max)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = (Console.ReadLine() ?? string.Empty).Trim();
+                if (int.TryParse(input, out int value) && value >= min && value <= max) return value;
+                Console.WriteLine($"потрібне ціле число від {min} до {max}.");
+            }
+        }
+
+        static double ReadDouble(string prompt, double min, double max)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = (Console.ReadLine() ?? string.Empty).Trim().Replace(',', '.');
+                if (double.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && value >= min && value <= max) return value;
+                Console.WriteLine($"потрібне число від {min} до {max}.");
+            }
+        }
+
+        static DateTime ReadDate(string prompt)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = (Console.ReadLine() ?? string.Empty).Trim();
+                if (DateTime.TryParseExact(input, "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime value)) return value;
+                Console.WriteLine("потрібна коректна дата у форматі дд.мм.рррр.");
+            }
+        }
+
+        static bool ReadBool(string prompt)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = (Console.ReadLine() ?? string.Empty).Trim().ToLower();
+                if (input == "так") return true;
+                if (input == "ні") return false;
+                Console.WriteLine("введіть «так» або «ні».");
+            }
+        }
+    }
+}
