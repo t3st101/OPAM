@@ -1,0 +1,149 @@
+﻿using System;
+
+namespace ConsoleApp10
+{
+    class Program
+    {
+        static void Main(string[] args)
+        {
+           
+            // щоб показувались українські букви
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+
+            // завдання 1:
+            SumEvenNumbers();
+
+            Console.WriteLine("\nнатисніть будь-яку клавішу щоб перейти до наступного завдання...");
+            Console.ReadKey();
+            Console.Clear();
+
+            // завдання 2:
+            MultiplicationTable();
+
+            Console.WriteLine("\nнатисніть будь-яку клавішу щоб перейти до наступного завдання...");
+            Console.ReadKey();
+            Console.Clear();
+
+            // завдання 3:
+            CheckTriangle();
+
+            Console.WriteLine("\nвсі завдання виконані. натисніть будь-яку клавішу щоб вийти...");
+            Console.ReadKey();
+        }
+
+        // завдання 1:
+        static void SumEvenNumbers()
+        {
+            Console.WriteLine("1 - сума та кількість парних чисел");
+            Console.Write("введіть кількість чисел n: ");
+
+            if (!int.TryParse(Console.ReadLine(), out int n) || n <= 0)
+            {
+                Console.WriteLine("помилка: введіть правильне додатнє число.");
+                return;
+            }
+
+            int sum = 0;
+            int count = 0;
+
+            for (int i = 1; i <= n; i++)
+            {
+                Console.Write($"введіть число {i}: ");
+                if (int.TryParse(Console.ReadLine(), out int number))
+                {
+                    if (number % 2 == 0)
+                    {
+                        sum += number;
+                        count++;
+                    }
+                }
+                else
+                {
+                    Console.WriteLine("неправильно введене число, це число буде пропущено");
+                }
+            }
+
+            Console.WriteLine();
+            if (count > 0)
+            {
+                double average = (double)sum / count;
+                Console.WriteLine($"сума парних чисел: {sum}");
+                Console.WriteLine($"кількість парних чисел: {count}");
+                Console.WriteLine($"середнє значення парних чисел: {average:F2}");
+            }
+            else
+            {
+                Console.WriteLine("парних чисел немає");
+            }
+        }
+
+        // завдання 2:
+        static void MultiplicationTable()
+        {
+            Console.WriteLine("2 - таблиця множення");
+            int n = 0;
+
+            while (n == 0)
+            {
+                Console.Write("введіть число n (>0): ");
+                if (int.TryParse(Console.ReadLine(), out n))
+                {
+                    if (n == 0)
+                    {
+                        Console.WriteLine("число не може дорівнювати 0! повторіть спробу.");
+                    }
+                }
+                else
+                {
+                    Console.WriteLine("помилка вводу. спробуйте ще раз.");
+                    n = 0;
+                }
+            }
+
+            Console.WriteLine($"\nтаблиця множення для числа {n}:");
+            for (int i = 1; i <= 10; i++)
+            {
+                Console.WriteLine($"{n} * {i} = {n * i}");
+            }
+        }
+
+        // завдання 3:
+        static void CheckTriangle()
+        {
+            Console.WriteLine("3 - визначення типу трикутника");
+
+            Console.Write("введіть a: ");
+            double.TryParse(Console.ReadLine(), out double a);
+
+            Console.Write("введіть b: ");
+            double.TryParse(Console.ReadLine(), out double b);
+
+            Console.Write("введіть c: ");
+            double.TryParse(Console.ReadLine(), out double c);
+
+            Console.WriteLine();
+
+            if (a + b > c && a + c > b && b + c > a)
+            {
+                Console.WriteLine("трикутник існує");
+
+                if (a == b && b == c)
+                {
+                    Console.WriteLine("тип: рівносторонній.");
+                }
+                else if (a == b || a == c || b == c)
+                {
+                    Console.WriteLine("тип: рівнобедрений.");
+                }
+                else
+                {
+                    Console.WriteLine("тип: різносторонній.");
+                }
+            }
+            else
+            {
+                Console.WriteLine("трикутник з такими сторонами не існує");
+            }
+        }
+    }
+}
