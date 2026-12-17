@@ -1,0 +1,532 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+
+namespace Practice07
+{
+    internal class MeterReading
+    {
+        public string Account { get; set; }
+        public string Address { get; set; }
+        public DateTime Date { get; set; }
+        public int Previous { get; set; }
+        public int Current { get; set; }
+
+        public int Usage => Current - Previous;
+
+        public MeterReading(string account, string address, DateTime date, int previous, int current)
+        {
+            Account = account;
+            Address = address;
+            Date = date;
+            Previous = previous;
+            Current = current;
+        }
+    }
+
+    internal class ErrorEntry
+    {
+        public int LineNumber { get; set; }
+        public string OriginalLine { get; set; }
+        public string Reason { get; set; }
+        public string Category { get; set; }
+
+        public ErrorEntry(int lineNumber, string originalLine, string reason, string category)
+        {
+            LineNumber = lineNumber;
+            OriginalLine = originalLine;
+            Reason = reason;
+            Category = category;
+        }
+    }
+
+    internal class Program
+    {
+        static void Main(string[] args)
+        {
+            Console.OutputEncoding = Encoding.UTF8;
+
+            string baseDir = AppContext.BaseDirectory;
+            string sampleFile = Path.Combine(baseDir, "records.txt");
+            string metersFile = Path.Combine(baseDir, "meters.txt");
+            string metersErrorsFile = Path.Combine(baseDir, "meters_errors.txt");
+
+            CreateSampleRecordsFile(sampleFile);
+            CreateSampleMetersFile(metersFile);
+
+            // завдання для аудиторної роботи
+            Console.WriteLine("завдання 1:");
+            if (TrySplitFields("  коваль ; 1250.50 ; 15.05.2024 ; оплачено ", 4, out string[] okFields))
+            {
+                Console.WriteLine($"успіх: {string.Join(" | ", okFields)}");
+            }
+            TrySplitFields("коваль; 1250.50; 15.05.2024", 4, out _);
+
+            Console.WriteLine("\nзавдання 2:");
+            if (TryParseAmount("1250.00", out decimal a1)) Console.WriteLine($"сума 1: {a1}");
+            if (TryParseAmount("1250,00", out decimal a2)) Console.WriteLine($"сума 2: {a2}");
+            TryParseAmount("-50.00", out _);
+            TryParseAmount("abc", out _);
+
+            Console.WriteLine("\nзавдання 3:");
+            if (ValidateDate("14.03.2023", out DateTime d1)) Console.WriteLine($"дата 1: {d1:dd.mm.yyyy}");
+            ValidateDate("30.02.2022", out _);
+            ValidateDate("31.12.2099", out _);
+            ValidateDate("10.10.2015", out _);
+
+            Console.WriteLine("\nзавдання 4:");
+            ReportErrors(sampleFile);
+
+            Console.WriteLine("\nзавдання 5:");
+            ProcessMeters(metersFile, metersErrorsFile);
+
+            // завдання для самостійного опрацювання
+            Console.WriteLine("\nзавдання 1:");
+            if (TryParseDualDate("2024-05-10", out DateTime dual1)) Console.WriteLine($"дата iso: {dual1:dd.mm.yyyy}");
+            if (TryParseDualDate("10.05.2024", out DateTime dual2)) Console.WriteLine($"дата ua: {dual2:dd.mm.yyyy}");
+            TryParseDualDate("2024/05/10", out _);
+
+            Console.WriteLine("\nзавдання 2:");
+            CountByReason(sampleFile);
+
+            Console.WriteLine("\nзавдання 3:");
+            char sep = DetectDelimiter("іванко\t120\t2024-11-01");
+            Console.WriteLine($"визначений роздільник: '{(sep == '\t' ? "\\t" : sep)}'");
+        }
+
+        // завдання для аудиторної роботи
+        static bool TrySplitFields(string line, int expected, out string[] fields)
+        {
+            fields = Array.Empty<string>();
+
+            if (line is null)
+            {
+                Console.WriteLine("помилка: рядок порожній (null)");
+                return false;
+            }
+
+            string[] raw = line.Split(';');
+            if (raw.Length != expected)
+            {
+                Console.WriteLine($"помилка: очікувалося {expected} полів, отримано {raw.Length}");
+                return false;
+            }
+
+            for (int i = 0; i < raw.Length; i++)
+            {
+                raw[i] = raw[i].Trim();
+            }
+
+            fields = raw;
+            return true;
+        }
+
+        static bool TryParseAmount(string text, out decimal amount)
+        {
+            amount = 0m;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                Console.WriteLine("помилка: сума не вказана");
+                return false;
+            }
+
+            string normalized = text.Trim().Replace(',', '.');
+            if (!decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal parsed))
+            {
+                Console.WriteLine($"помилка: «{text.Trim()}» не є коректним числом");
+                return false;
+            }
+
+            if (parsed < 0m)
+            {
+                Console.WriteLine($"помилка: сума {parsed} не може бути від'ємною");
+                return false;
+            }
+
+            amount = parsed;
+            return true;
+        }
+
+        static bool ValidateDate(string text, out DateTime date)
+        {
+            date = default;
+            string trimmed = (text ?? string.Empty).Trim();
+
+            if (!DateTime.TryParseExact(
+                    trimmed,
+                    "dd.mm.yyyy",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out DateTime parsed))
+            {
+                Console.WriteLine($"рядок/значення «{trimmed}»: некоректна або неіснуюча дата (формат dd.mm.yyyy)");
+                return false;
+            }
+
+            if (parsed > DateTime.Today)
+            {
+                Console.WriteLine($"значення «{trimmed}»: дата у майбутньому");
+                return false;
+            }
+
+            if (parsed.Year < 2020)
+            {
+                Console.WriteLine($"значення «{trimmed}»: дата старша за 2020 рік");
+                return false;
+            }
+
+            date = parsed;
+            return true;
+        }
+
+        static void ReportErrors(string path)
+        {
+            if (!File.Exists(path))
+            {
+                Console.WriteLine($"файл не знайдено: {path}");
+                return;
+            }
+
+            string[] lines = File.ReadAllLines(path, Encoding.UTF8);
+            List<ErrorEntry> errors = new List<ErrorEntry>();
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (string.IsNullOrWhiteSpace(lines[i])) continue;
+
+                if (!TryValidateSampleLine(lines[i], out string reason, out string category))
+                {
+                    errors.Add(new ErrorEntry(i + 1, lines[i].Trim(), reason, category));
+                }
+            }
+
+            Console.WriteLine($"{"№ рядка",8} | {"текст (до 40 симв.)",40} | {"причина відхилення"}");
+            Console.WriteLine(new string('-', 95));
+
+            foreach (var err in errors)
+            {
+                string shortText = err.OriginalLine.Length > 40
+                    ? err.OriginalLine.Substring(0, 37) + "..."
+                    : err.OriginalLine;
+
+                Console.WriteLine($"{err.LineNumber,8} | {shortText,-40} | {err.Reason}");
+            }
+        }
+
+        static void ProcessMeters(string inputPath, string errorsPath)
+        {
+            if (!File.Exists(inputPath))
+            {
+                Console.WriteLine($"файл {inputPath} не знайдено");
+                return;
+            }
+
+            string[] lines = File.ReadAllLines(inputPath, Encoding.UTF8);
+            List<MeterReading> validList = new List<MeterReading>();
+            List<string> errorLines = new List<string>();
+
+            int accepted = 0;
+            int rejected = 0;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                int lineNo = i + 1;
+                string raw = lines[i];
+
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+
+                string[] parts = raw.Split(';');
+                if (parts.Length != 5)
+                {
+                    rejected++;
+                    errorLines.Add($"рядок {lineNo}: очікувалося 5 полів, отримано {parts.Length} | {raw}");
+                    continue;
+                }
+
+                for (int p = 0; p < parts.Length; p++)
+                {
+                    parts[p] = parts[p].Trim();
+                }
+
+                string account = parts[0];
+                string address = parts[1];
+                string dateText = parts[2];
+                string prevText = parts[3];
+                string currText = parts[4];
+
+                if (!IsEightDigits(account))
+                {
+                    rejected++;
+                    errorLines.Add($"рядок {lineNo}: особовий рахунок «{account}» має складатися з 8 цифр | {raw}");
+                    continue;
+                }
+
+                if (string.IsNullOrEmpty(address))
+                {
+                    rejected++;
+                    errorLines.Add($"рядок {lineNo}: адреса не може бути порожньою | {raw}");
+                    continue;
+                }
+
+                if (!TryParseDualDate(dateText, out DateTime date))
+                {
+                    rejected++;
+                    errorLines.Add($"рядок {lineNo}: некоректна дата «{dateText}» | {raw}");
+                    continue;
+                }
+
+                if (date > DateTime.Today)
+                {
+                    rejected++;
+                    errorLines.Add($"рядок {lineNo}: дата «{date:dd.mm.yyyy}» у майбутньому | {raw}");
+                    continue;
+                }
+
+                if (!int.TryParse(prevText, NumberStyles.None, CultureInfo.InvariantCulture, out int prev) || prev < 0)
+                {
+                    rejected++;
+                    errorLines.Add($"рядок {lineNo}: попередній показник «{prevText}» має бути невід'ємним цілим числом | {raw}");
+                    continue;
+                }
+
+                if (!int.TryParse(currText, NumberStyles.None, CultureInfo.InvariantCulture, out int curr) || curr < 0)
+                {
+                    rejected++;
+                    errorLines.Add($"рядок {lineNo}: поточний показник «{currText}» має бути невід'ємним цілим числом | {raw}");
+                    continue;
+                }
+
+                if (curr < prev)
+                {
+                    rejected++;
+                    errorLines.Add($"рядок {lineNo}: поточний показник ({curr}) менший за попередній ({prev}) | {raw}");
+                    continue;
+                }
+
+                validList.Add(new MeterReading(account, address, date, prev, curr));
+                accepted++;
+            }
+
+            MeterReading[] validArray = validList.ToArray();
+            File.WriteAllLines(errorsPath, errorLines, Encoding.UTF8);
+
+            Console.WriteLine($"прийнято: {accepted}, відхилено: {rejected}");
+
+            if (validArray.Length == 0)
+            {
+                Console.WriteLine("прийнятих записів немає — загальна витрата та лідер витрат не визначаються.");
+                return;
+            }
+
+            int totalUsage = 0;
+            MeterReading maxReading = validArray[0];
+
+            foreach (var item in validArray)
+            {
+                totalUsage += item.Usage;
+                if (item.Usage > maxReading.Usage)
+                {
+                    maxReading = item;
+                }
+            }
+
+            Console.WriteLine($"загальна витрата: {totalUsage}");
+            Console.WriteLine($"найбільша витрата ({maxReading.Usage}) за адресою: {maxReading.Address}");
+        }
+
+        // завдання для самостійного опрацювання
+        static bool TryParseDualDate(string text, out DateTime date)
+        {
+            string[] formats = { "dd.mm.yyyy", "yyyy-mm-dd" };
+            return DateTime.TryParseExact(
+                (text ?? string.Empty).Trim(),
+                formats,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out date
+            );
+        }
+
+        static void CountByReason(string path)
+        {
+            if (!File.Exists(path))
+            {
+                Console.WriteLine($"файл не знайдено: {path}");
+                return;
+            }
+
+            string[] lines = File.ReadAllLines(path, Encoding.UTF8);
+            int missingFields = 0;
+            int wrongType = 0;
+            int outOfRange = 0;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (string.IsNullOrWhiteSpace(lines[i])) continue;
+
+                if (!TryValidateSampleLine(lines[i], out _, out string category))
+                {
+                    switch (category)
+                    {
+                        case "бракує полів":
+                            missingFields++;
+                            break;
+                        case "не той тип":
+                            wrongType++;
+                            break;
+                        case "значення поза межами":
+                            outOfRange++;
+                            break;
+                    }
+                }
+            }
+
+            int totalRejected = missingFields + wrongType + outOfRange;
+            Console.WriteLine($"{"причина відхилення",-24} | {"кількість",9} | {"частка, %",10}");
+            Console.WriteLine(new string('-', 50));
+
+            PrintReasonRow("бракує полів", missingFields, totalRejected);
+            PrintReasonRow("не той тип", wrongType, totalRejected);
+            PrintReasonRow("значення поза межами", outOfRange, totalRejected);
+        }
+
+        static void PrintReasonRow(string label, int count, int total)
+        {
+            double pct = total > 0 ? (double)count / total * 100.0 : 0.0;
+            Console.WriteLine($"{label,-24} | {count,9} | {pct,9:f1}%");
+        }
+
+        static char DetectDelimiter(string firstLine)
+        {
+            char[] candidates = { ';', ',', '\t' };
+            if (string.IsNullOrEmpty(firstLine)) return ';';
+
+            char bestDelim = ';';
+            int maxCount = -1;
+
+            foreach (char c in candidates)
+            {
+                int count = 0;
+                foreach (char ch in firstLine)
+                {
+                    if (ch == c) count++;
+                }
+
+                if (count > maxCount)
+                {
+                    maxCount = count;
+                    bestDelim = c;
+                }
+            }
+
+            return maxCount > 0 ? bestDelim : ';';
+        }
+
+        static bool IsEightDigits(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length != 8) return false;
+            foreach (char c in value)
+            {
+                if (!char.IsDigit(c)) return false;
+            }
+            return true;
+        }
+
+        static bool TryValidateSampleLine(string line, out string reason, out string category)
+        {
+            reason = string.Empty;
+            category = string.Empty;
+
+            string[] parts = line.Split(';');
+            if (parts.Length < 3)
+            {
+                reason = $"бракує полів (отримано {parts.Length} із 3)";
+                category = "бракує полів";
+                return false;
+            }
+
+            if (parts.Length > 3)
+            {
+                reason = $"зайві поля (отримано {parts.Length} замість 3)";
+                category = "бракує полів";
+                return false;
+            }
+
+            string surname = parts[0].Trim();
+            string amountStr = parts[1].Trim().Replace(',', '.');
+            string dateStr = parts[2].Trim();
+
+            if (string.IsNullOrEmpty(surname))
+            {
+                reason = "порожнє поле прізвища";
+                category = "бракує полів";
+                return false;
+            }
+
+            if (!decimal.TryParse(amountStr, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal amount))
+            {
+                reason = $"сума «{parts[1].Trim()}» не є числом";
+                category = "не той тип";
+                return false;
+            }
+
+            if (!TryParseDualDate(dateStr, out DateTime date))
+            {
+                reason = $"дата «{dateStr}» має невірний формат або не існує";
+                category = "не той тип";
+                return false;
+            }
+
+            if (amount < 0m || amount > 1000000m)
+            {
+                reason = $"сума {amount} поза допустимими межами [0..1000000]";
+                category = "значення поза межами";
+                return false;
+            }
+
+            if (date.Year < 2020 || date > DateTime.Today)
+            {
+                reason = $"дата {date:dd.mm.yyyy} поза допустимим діапазоном років";
+                category = "значення поза межами";
+                return false;
+            }
+
+            return true;
+        }
+
+        static void CreateSampleRecordsFile(string path)
+        {
+            string[] content =
+            {
+                "коваль; 1250.00; 12.04.2023",
+                "шевченко; 840,50; 2024-02-18",
+                "мельник; 500.00",
+                "бондар; сто гривень; 10.10.2022",
+                "ткаченко; -250.00; 05.05.2023",
+                "кравчук; 900.00; 30.02.2022",
+                "олійник; 1500.00; 15.03.2015",
+                "марченко; 400.00; 2024-11-01",
+                "   ",
+                "павленко; 2100.00; 01.09.2021",
+                "лисенко; 300.00; 15.05.2099"
+            };
+            File.WriteAllLines(path, content, Encoding.UTF8);
+        }
+
+        static void CreateSampleMetersFile(string path)
+        {
+            string[] content =
+            {
+                "12345678; вул. соборна, 10; 01.11.2024; 100; 145",
+                "87654321; вул. корзо, 5; 2024-11-02; 220; 310",
+                "12345; вул. миру, 2; 01.11.2024; 50; 60",
+                "11223344; ; 01.11.2024; 10; 20",
+                "44332211; вул. грушевського, 8; 01.11.2024; 300; 250",
+                "55667788; вул. свободи, 12; 31.02.2024; 10; 15"
+            };
+            File.WriteAllLines(path, content, Encoding.UTF8);
+        }
+    }
+}
