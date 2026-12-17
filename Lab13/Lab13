@@ -1,0 +1,282 @@
+﻿using System;
+using System.Text;
+
+class Program
+{
+    const int MaxItems = 100;
+
+    static int[] ids = new int[MaxItems];
+    static string[] titles = new string[MaxItems];
+    static string[] authors = new string[MaxItems];
+    static int[] years = new int[MaxItems];
+    static int count = 0;
+
+    static string ReadSafeLine()
+    {
+        string line = Console.ReadLine();
+        if (line == null)
+            return "";
+        return line;
+    }
+
+    static string Normalize(string input)
+    {
+        if (input == null)
+            return "";
+
+        string result = input.Trim();
+        while (result.Contains("  "))
+        {
+            result = result.Replace("  ", " ");
+        }
+        return result;
+    }
+
+    static bool IsValidTextField(string value)
+    {
+        if (value == null || value.Length == 0)
+            return false;
+
+        int letterCount = 0;
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            if (char.IsLetter(c))
+            {
+                letterCount++;
+            }
+            else if (c != ' ' && c != '-' && c != '\'')
+            {
+                return false;
+            }
+        }
+
+        return letterCount >= 2;
+    }
+
+    static string Fit(string value, int width)
+    {
+        string text = value == null ? "" : value;
+        if (text.Length <= width)
+            return text.PadRight(width);
+
+        if (width <= 1)
+            return new string('…', width < 0 ? 0 : width);
+
+        return text.Substring(0, width - 1) + "…";
+    }
+
+    static string ReadNormalizedLine(string prompt)
+    {
+        Console.Write(prompt);
+        return Normalize(ReadSafeLine());
+    }
+
+    static string ReadValidatedText(string prompt, int minLen, int maxLen)
+    {
+        while (true)
+        {
+            string value = ReadNormalizedLine(prompt);
+
+            if (value.Length < minLen || value.Length > maxLen)
+            {
+                Console.WriteLine("довжина має бути від " + minLen + " до " + maxLen + " символів.");
+                continue;
+            }
+
+            if (!IsValidTextField(value))
+            {
+                Console.WriteLine("допускаються літери, пробіли, '-' і ''' (щонайменше 2 літери). цифри та спецсимволи заборонені.");
+                continue;
+            }
+
+            return value;
+        }
+    }
+
+    // 1. додавання запису
+    static void AddRecord()
+    {
+        if (count >= MaxItems)
+        {
+            Console.WriteLine("сховище заповнене.");
+            return;
+        }
+
+        int id = count + 1;
+        string title = ReadValidatedText("назва: ", 2, 80);
+        string author = ReadValidatedText("прізвище / автор: ", 2, 50);
+
+        int year;
+        while (true)
+        {
+            Console.Write("рік: ");
+            if (int.TryParse(ReadSafeLine(), out year) && year > 0 && year <= 2026)
+                break;
+            Console.WriteLine("некоректний рік.");
+        }
+
+        ids[count] = id;
+        titles[count] = title;
+        authors[count] = author;
+        years[count] = year;
+        count++;
+
+        Console.WriteLine("запис додано.");
+    }
+
+    // 2. редагування записів за id
+    static void EditRecord()
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("записів немає.");
+            return;
+        }
+
+        Console.Write("введіть id запису для редагування: ");
+        int targetId;
+        if (!int.TryParse(ReadSafeLine(), out targetId))
+        {
+            Console.WriteLine("некоректний id.");
+            return;
+        }
+
+        int index = -1;
+        for (int i = 0; i < count; i++)
+        {
+            if (ids[i] == targetId)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index == -1)
+        {
+            Console.WriteLine("запис не знайдено.");
+            return;
+        }
+
+        titles[index] = ReadValidatedText("нова назва: ", 2, 80);
+        authors[index] = ReadValidatedText("нове прізвище / автор: ", 2, 50);
+        Console.WriteLine("запис оновлено.");
+    }
+
+    // 4. пошук за назвою
+    static void SearchByTitle()
+    {
+        string query = ReadNormalizedLine("частина назви для пошуку: ");
+        if (query.Length == 0)
+        {
+            Console.WriteLine("порожній запит. пошук не виконано.");
+            return;
+        }
+
+        int found = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (titles[i].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                Console.WriteLine(string.Format("{0,4} | {1} | {2} | {3,4}", ids[i], Fit(titles[i], 26), Fit(authors[i], 18), years[i]));
+                found++;
+            }
+        }
+
+        if (found == 0)
+            Console.WriteLine("за запитом «" + query + "» нічого не знайдено.");
+        else
+            Console.WriteLine("знайдено записів: " + found + ".");
+    }
+
+    // 6. пошук по полях
+    static void SearchMultiField()
+    {
+        string query = ReadNormalizedLine("пошуковий запит: ");
+        if (query.Length == 0)
+        {
+            Console.WriteLine("порожній запит. пошук не виконано.");
+            return;
+        }
+
+        Console.Write("режим (1 — будь-де в рядку, 2 — лише з початку): ");
+        string mode = ReadSafeLine().Trim();
+        bool startsWithOnly = mode == "2";
+
+        int found = 0;
+        for (int i = 0; i < count; i++)
+        {
+            bool matchTitle = startsWithOnly
+                ? titles[i].StartsWith(query, StringComparison.OrdinalIgnoreCase)
+                : titles[i].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+
+            bool matchAuthor = startsWithOnly
+                ? authors[i].StartsWith(query, StringComparison.OrdinalIgnoreCase)
+                : authors[i].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+
+            if (matchTitle || matchAuthor)
+            {
+                string fields = "";
+                if (matchTitle) fields += "назва";
+                if (matchAuthor) fields += (fields.Length > 0 ? ", " : "") + "прізвище/автор";
+
+                Console.WriteLine(string.Format("{0,4} | {1} | {2} | {3,4} | збіг: {4}", ids[i], Fit(titles[i], 24), Fit(authors[i], 16), years[i], fields));
+                found++;
+            }
+        }
+
+        if (found == 0)
+            Console.WriteLine("за запитом «" + query + "» нічого не знайдено.");
+        else
+            Console.WriteLine("знайдено записів: " + found + ".");
+    }
+
+    // 3. виведення таблиці
+    static void PrintTable()
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("таблиця порожня.");
+            return;
+        }
+
+        Console.WriteLine(string.Format("{0,4} | {1,-26} | {2,-18} | {3,4}", "id", "назва", "прізвище/автор", "рік"));
+        Console.WriteLine(new string('-', 61));
+
+        for (int i = 0; i < count; i++)
+        {
+            Console.WriteLine(string.Format("{0,4} | {1} | {2} | {3,4}", ids[i], Fit(titles[i], 26), Fit(authors[i], 18), years[i]));
+        }
+    }
+
+    static void Main()
+    {
+        Console.OutputEncoding = Encoding.UTF8;
+        Console.InputEncoding = Encoding.UTF8;
+
+        ids[0] = 1; titles[0] = "тигролови"; authors[0] = "багряний"; years[0] = 1944; count = 1;
+
+        while (true)
+        {
+            Console.WriteLine("\n1. додати");
+            Console.WriteLine("2. редагувати");
+            Console.WriteLine("3. таблиця");
+            Console.WriteLine("4. пошук за назвою");
+            Console.WriteLine("6. пошук по полях");
+            Console.WriteLine("0. вихід");
+            Console.Write("ваш вибір: ");
+            string choice = ReadSafeLine().Trim();
+
+            switch (choice)
+            {
+                case "1": AddRecord(); break; // 1. додати
+                case "2": EditRecord(); break; // 2. редагувати
+                case "3": PrintTable(); break; // 3. таблиця
+                case "4": SearchByTitle(); break; // 4. пошук за назвою
+                case "6": SearchMultiField(); break; // 6. пошук по полях
+                case "0": return; // 0. вихід
+                default: Console.WriteLine("невірний пункт меню."); break;
+            }
+        }
+    }
+}
